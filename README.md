@@ -72,7 +72,6 @@ See the `presentation` folder for the project presentation.
 ## 👨‍💻 Authors
 
 - Shaik Amzad Ali
-- Sivapuram Juhi
 
 ## 📚 References
 
