@@ -1,0 +1,1592 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Backtrack — a Sudoku solver you can watch think</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg: #12151d;
+    --panel: #1a1f2b;
+    --panel-alt: #202634;
+    --panel-raised: #252c3c;
+    --line: #2b3242;
+    --line-strong: #4a5268;
+    --text: #edf0f7;
+    --text-muted: #8791a8;
+    --text-dim: #5b6479;
+    --given: #cdd4e3;
+    --placed: #6fd7b5;
+    --placed-glow: rgba(111, 215, 181, 0.25);
+    --try: #f0b429;
+    --try-glow: rgba(240, 180, 41, 0.3);
+    --conflict: #f0616b;
+    --conflict-glow: rgba(240, 97, 107, 0.28);
+    --accent: #f0b429;
+    --select: rgba(240, 180, 41, 0.14);
+    --peer: rgba(255, 255, 255, 0.035);
+    --radius: 10px;
+  }
+  html[data-theme="light"]{
+    --bg: #f4f5f8;
+    --panel: #ffffff;
+    --panel-alt: #f0f1f5;
+    --panel-raised: #e8eaf0;
+    --line: #dde1ea;
+    --line-strong: #b9c0d1;
+    --text: #1c2130;
+    --text-muted: #5c6478;
+    --text-dim: #8b93a6;
+    --given: #232838;
+    --placed: #1f9d76;
+    --placed-glow: rgba(31, 157, 118, 0.18);
+    --try: #b4790a;
+    --try-glow: rgba(180, 121, 10, 0.2);
+    --conflict: #d43e49;
+    --conflict-glow: rgba(212, 62, 73, 0.18);
+    --accent: #b4790a;
+    --select: rgba(180, 121, 10, 0.12);
+    --peer: rgba(0, 0, 0, 0.035);
+  }
+  html[data-theme="light"] body{
+    background:
+      radial-gradient(circle at 15% -10%, #ffffff 0%, transparent 45%),
+      radial-gradient(circle at 100% 0%, #f0f2f7 0%, transparent 40%),
+      var(--bg);
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    background:
+      radial-gradient(circle at 15% -10%, #1b2130 0%, transparent 45%),
+      radial-gradient(circle at 100% 0%, #191d29 0%, transparent 40%),
+      var(--bg);
+    color:var(--text);
+    font-family:'Space Grotesk', sans-serif;
+    min-height:100vh;
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap{
+    max-width:1180px;
+    margin:0 auto;
+    padding:40px 24px 80px;
+  }
+
+  /* ---------- Header ---------- */
+  header{
+    display:flex;
+    justify-content:space-between;
+    align-items:flex-end;
+    flex-wrap:wrap;
+    gap:20px;
+    margin-bottom:36px;
+    border-bottom:1px solid var(--line);
+    padding-bottom:24px;
+  }
+  .eyebrow{
+    font-family:'JetBrains Mono', monospace;
+    font-size:12px;
+    letter-spacing:0.18em;
+    text-transform:uppercase;
+    color:var(--accent);
+    margin:0 0 10px;
+    display:flex;
+    align-items:center;
+    gap:8px;
+  }
+  .eyebrow::before{
+    content:'';
+    display:inline-block;
+    width:7px;height:7px;
+    border-radius:1px;
+    background:var(--accent);
+    transform:rotate(45deg);
+  }
+  h1{
+    font-size:clamp(28px, 4vw, 40px);
+    line-height:1.1;
+    margin:0;
+    font-weight:600;
+    letter-spacing:-0.01em;
+  }
+  h1 em{
+    font-style:normal;
+    color:var(--placed);
+  }
+  .subline{
+    color:var(--text-muted);
+    font-size:14.5px;
+    max-width:420px;
+    line-height:1.5;
+    margin-top:10px;
+  }
+  .header-legend{
+    display:flex;
+    flex-direction:column;
+    gap:8px;
+    font-family:'JetBrains Mono', monospace;
+    font-size:12px;
+    color:var(--text-muted);
+  }
+  .legend-row{display:flex; align-items:center; gap:8px;}
+  .swatch{width:10px;height:10px;border-radius:2px;flex:none;}
+
+  /* ---------- Layout ---------- */
+  .layout{
+    display:grid;
+    grid-template-columns: minmax(0, 560px) minmax(0, 1fr);
+    gap:28px;
+    align-items:start;
+  }
+  @media (max-width: 880px){
+    .layout{grid-template-columns:1fr;}
+  }
+
+  .panel{
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:var(--radius);
+    padding:22px;
+  }
+
+  /* ---------- Grid ---------- */
+  .board-panel{
+    display:flex;
+    flex-direction:column;
+    gap:18px;
+  }
+  .board-frame{
+    display:flex;
+    justify-content:center;
+  }
+  .board{
+    display:grid;
+    width:100%;
+    max-width:468px;
+    aspect-ratio:1/1;
+    background:var(--line-strong);
+    gap:1px;
+    border:2px solid var(--line-strong);
+    border-radius:6px;
+    overflow:hidden;
+  }
+  .cell{
+    background:var(--panel-alt);
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    position:relative;
+  }
+  .cell input{
+    width:100%;
+    height:100%;
+    border:none;
+    background:transparent;
+    text-align:center;
+    font-family:'JetBrains Mono', monospace;
+    font-size:clamp(15px, 2.6vw, 20px);
+    font-weight:500;
+    color:var(--given);
+    outline:none;
+    caret-color:transparent;
+  }
+  .cell input:disabled{ cursor:default; }
+  .cell.given input{ color:var(--given); font-weight:700; }
+  .cell.placed input{ color:var(--placed); text-shadow:0 0 10px var(--placed-glow); }
+  .cell.trying input{ color:var(--try); text-shadow:0 0 12px var(--try-glow); }
+  .cell.conflict input{ color:var(--conflict); text-shadow:0 0 12px var(--conflict-glow); }
+  .cell.selected{ background:var(--select); }
+  .cell.peer{ background:var(--peer); }
+  .cell.solved-flash input{ color:var(--placed); }
+
+  /* dynamic block borders — applied via JS as inline classes */
+  .cell.block-right{ border-right:2px solid var(--line-strong); }
+  .cell.block-bottom{ border-bottom:2px solid var(--line-strong); }
+
+  /* ---------- Toolbar ---------- */
+  .toolbar{
+    display:flex;
+    flex-wrap:wrap;
+    gap:10px;
+    align-items:center;
+  }
+  select, button{
+    font-family:'Space Grotesk', sans-serif;
+    font-size:13.5px;
+    font-weight:500;
+    border-radius:7px;
+    border:1px solid var(--line-strong);
+    background:var(--panel-alt);
+    color:var(--text);
+    padding:9px 14px;
+    cursor:pointer;
+    transition:all .15s ease;
+  }
+  select:hover, button:hover{ border-color:var(--text-muted); }
+  button:active{ transform:translateY(1px); }
+  button:disabled{ opacity:0.4; cursor:not-allowed; }
+  button.primary{
+    background:var(--accent);
+    color:#20180a;
+    border-color:var(--accent);
+    font-weight:700;
+  }
+  button.primary:hover{ filter:brightness(1.08); }
+  button.ghost{ background:transparent; }
+
+  .size-toggle{
+    display:inline-flex;
+    border:1px solid var(--line-strong);
+    border-radius:7px;
+    overflow:hidden;
+  }
+  .size-toggle button{
+    border:none;
+    border-radius:0;
+    background:var(--panel-alt);
+    padding:9px 16px;
+  }
+  .size-toggle button.active{
+    background:var(--accent);
+    color:#20180a;
+    font-weight:700;
+  }
+  .size-toggle button + button{ border-left:1px solid var(--line-strong); }
+
+  .speed-row{
+    display:flex;
+    align-items:center;
+    gap:10px;
+    font-family:'JetBrains Mono', monospace;
+    font-size:12px;
+    color:var(--text-muted);
+    flex:1 1 180px;
+  }
+  input[type="range"]{
+    flex:1;
+    accent-color:var(--accent);
+  }
+
+  /* ---------- Right column ---------- */
+  .right-col{
+    display:flex;
+    flex-direction:column;
+    gap:20px;
+  }
+
+  .stats-grid{
+    display:grid;
+    grid-template-columns:repeat(2, 1fr);
+    gap:1px;
+    background:var(--line);
+    border:1px solid var(--line);
+    border-radius:var(--radius);
+    overflow:hidden;
+  }
+  .stat{
+    background:var(--panel);
+    padding:16px 18px;
+  }
+  .stat-label{
+    font-family:'JetBrains Mono', monospace;
+    font-size:10.5px;
+    letter-spacing:0.1em;
+    text-transform:uppercase;
+    color:var(--text-dim);
+    margin-bottom:6px;
+  }
+  .stat-value{
+    font-family:'JetBrains Mono', monospace;
+    font-size:24px;
+    font-weight:600;
+    color:var(--text);
+  }
+  .stat-value.accent{ color:var(--accent); }
+  .stat-value.mint{ color:var(--placed); }
+  .stat-value.coral{ color:var(--conflict); }
+
+  .progress-track{
+    height:6px;
+    border-radius:4px;
+    background:var(--panel-alt);
+    overflow:hidden;
+    margin-top:14px;
+  }
+  .progress-fill{
+    height:100%;
+    width:0%;
+    background:linear-gradient(90deg, var(--try), var(--placed));
+    transition:width .2s ease;
+  }
+
+  /* ---------- Log / trace panel ---------- */
+  .log-panel{
+    display:flex;
+    flex-direction:column;
+    height:420px;
+  }
+  .log-header{
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    margin-bottom:12px;
+  }
+  .log-title{
+    font-family:'JetBrains Mono', monospace;
+    font-size:12px;
+    letter-spacing:0.1em;
+    text-transform:uppercase;
+    color:var(--text-muted);
+  }
+  .log-dot{
+    width:8px;height:8px;border-radius:50%;
+    background:var(--text-dim);
+    display:inline-block;
+    margin-right:8px;
+  }
+  .log-dot.live{ background:var(--placed); box-shadow:0 0 8px var(--placed-glow); }
+  .log-body{
+    flex:1;
+    overflow-y:auto;
+    background:var(--panel-alt);
+    border:1px solid var(--line);
+    border-radius:8px;
+    padding:12px 14px;
+    font-family:'JetBrains Mono', monospace;
+    font-size:12.5px;
+    line-height:1.7;
+  }
+  .log-line{
+    white-space:pre;
+    color:var(--text-muted);
+  }
+  .log-line.place{ color:var(--placed); }
+  .log-line.backtrack{ color:var(--conflict); }
+  .log-line.solved{ color:var(--accent); font-weight:700; }
+  .log-line.info{ color:var(--text-dim); }
+  .log-body::-webkit-scrollbar{ width:8px; }
+  .log-body::-webkit-scrollbar-thumb{ background:var(--line-strong); border-radius:4px; }
+  .log-body::-webkit-scrollbar-track{ background:transparent; }
+
+  .hint{
+    font-family:'JetBrains Mono', monospace;
+    font-size:11.5px;
+    color:var(--text-dim);
+    line-height:1.6;
+  }
+
+  footer{
+    margin-top:40px;
+    padding-top:20px;
+    border-top:1px solid var(--line);
+    font-family:'JetBrains Mono', monospace;
+    font-size:11.5px;
+    color:var(--text-dim);
+    display:flex;
+    justify-content:space-between;
+    flex-wrap:wrap;
+    gap:8px;
+  }
+
+  /* ---------- Header utility row (clock + settings) ---------- */
+  .util-row{
+    display:flex;
+    align-items:center;
+    gap:14px;
+  }
+  .clock{
+    font-family:'JetBrains Mono', monospace;
+    font-size:12.5px;
+    color:var(--text-muted);
+    text-align:right;
+    line-height:1.4;
+  }
+  .clock .clock-time{ color:var(--text); font-size:15px; font-weight:600; }
+  .icon-btn{
+    width:36px; height:36px;
+    display:flex; align-items:center; justify-content:center;
+    border-radius:8px;
+    border:1px solid var(--line-strong);
+    background:var(--panel-alt);
+    color:var(--text);
+    cursor:pointer;
+    font-size:17px;
+    flex:none;
+    transition:all .15s ease;
+  }
+  .icon-btn:hover{ border-color:var(--text-muted); }
+
+  /* ---------- Settings modal ---------- */
+  .modal-overlay{
+    position:fixed; inset:0;
+    background:rgba(8,10,16,0.6);
+    display:none;
+    align-items:center; justify-content:center;
+    z-index:100;
+    padding:20px;
+  }
+  .modal-overlay.open{ display:flex; }
+  .modal{
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:var(--radius);
+    padding:26px;
+    width:100%;
+    max-width:420px;
+    max-height:86vh;
+    overflow-y:auto;
+  }
+  .modal h2{
+    margin:0 0 20px;
+    font-size:18px;
+    font-weight:600;
+  }
+  .modal-field{ margin-bottom:18px; }
+  .modal-field label{
+    display:block;
+    font-family:'JetBrains Mono', monospace;
+    font-size:11px;
+    letter-spacing:0.08em;
+    text-transform:uppercase;
+    color:var(--text-dim);
+    margin-bottom:8px;
+  }
+  .modal-field select{ width:100%; }
+  .theme-row{ display:flex; gap:10px; }
+  .theme-row button{ flex:1; }
+  .theme-row button.active{ background:var(--accent); color:#20180a; border-color:var(--accent); font-weight:700; }
+  .modal-close{
+    display:flex; justify-content:flex-end;
+    margin-top:6px;
+  }
+
+  /* ---------- Rating badge ---------- */
+  .rating-badge{
+    display:none;
+    align-items:center;
+    gap:10px;
+    padding:12px 16px;
+    border-radius:var(--radius);
+    border:1px solid var(--line);
+    background:var(--panel-alt);
+    font-family:'JetBrains Mono', monospace;
+    font-size:13px;
+    font-weight:600;
+  }
+  .rating-badge.show{ display:flex; }
+  .rating-badge.excellent{ color:var(--placed); border-color:var(--placed); }
+  .rating-badge.good{ color:var(--accent); border-color:var(--accent); }
+
+  /* ---------- Daily challenge ---------- */
+  .daily-row{
+    display:flex;
+    align-items:center;
+    gap:10px;
+    justify-content:space-between;
+    flex-wrap:wrap;
+  }
+  .daily-streak{
+    font-family:'JetBrains Mono', monospace;
+    font-size:12px;
+    color:var(--text-muted);
+  }
+  .daily-record{
+    display:flex;
+    gap:3px;
+    flex-wrap:wrap;
+    width:100%;
+    margin-top:2px;
+  }
+  .daily-record .day-dot{
+    width:11px; height:11px;
+    border-radius:2px;
+    background:var(--panel-alt);
+    border:1px solid var(--line-strong);
+    flex:none;
+  }
+  .daily-record .day-dot.done{
+    background:var(--placed);
+    border-color:var(--placed);
+    box-shadow:0 0 6px var(--placed-glow);
+  }
+  .daily-record .day-dot.today{
+    border-color:var(--accent);
+  }
+  .daily-record-label{
+    font-family:'JetBrains Mono', monospace;
+    font-size:10.5px;
+    letter-spacing:0.08em;
+    text-transform:uppercase;
+    color:var(--text-dim);
+    width:100%;
+    margin-top:12px;
+    margin-bottom:6px;
+  }
+
+  /* ---------- Confetti canvas ---------- */
+  #confettiCanvas{
+    position:fixed;
+    inset:0;
+    pointer-events:none;
+    z-index:200;
+  }
+
+  @media (prefers-reduced-motion: reduce){
+    * { transition:none !important; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div>
+      <p class="eyebrow">Constraint Solver</p>
+      <h1>Sudoku, solved one <em>guess</em> at a time.</h1>
+      <p class="subline">Type in a puzzle or generate one, then watch the backtracking algorithm try, fail, and retry its way to a solution — cell by cell.</p>
+    </div>
+    <div class="header-legend">
+      <div class="legend-row"><span class="swatch" style="background:var(--given)"></span> <span data-i18n="legendGiven">given clue</span></div>
+      <div class="legend-row"><span class="swatch" style="background:var(--try)"></span> <span data-i18n="legendTry">trying a value</span></div>
+      <div class="legend-row"><span class="swatch" style="background:var(--conflict)"></span> <span data-i18n="legendBacktrack">backtracking</span></div>
+      <div class="legend-row"><span class="swatch" style="background:var(--placed)"></span> <span data-i18n="legendConfirmed">confirmed</span></div>
+    </div>
+    <div class="util-row">
+      <div class="clock" id="clockDisplay">
+        <div class="clock-time" id="clockTime">--:--:--</div>
+        <div id="clockZone">—</div>
+      </div>
+      <button class="icon-btn" id="settingsBtn" title="Settings" aria-label="Settings">⚙</button>
+    </div>
+  </header>
+
+  <div class="modal-overlay" id="settingsOverlay">
+    <div class="modal">
+      <h2 data-i18n="settingsTitle">Settings</h2>
+      <div class="modal-field">
+        <label data-i18n="labelLanguage">Language</label>
+        <select id="languageSel"></select>
+      </div>
+      <div class="modal-field">
+        <label data-i18n="labelTheme">Theme</label>
+        <div class="theme-row">
+          <button id="themeDarkBtn" data-i18n="themeDark">Dark</button>
+          <button id="themeLightBtn" data-i18n="themeLight">Light</button>
+        </div>
+      </div>
+      <div class="modal-field">
+        <label data-i18n="labelCountry">Country / timezone</label>
+        <select id="countrySel"></select>
+      </div>
+      <div class="modal-close">
+        <button class="primary" id="settingsCloseBtn" data-i18n="close">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <canvas id="confettiCanvas"></canvas>
+
+  <div class="layout">
+    <!-- LEFT: board + toolbar -->
+    <div class="panel board-panel">
+      <div class="toolbar">
+        <span class="size-toggle" id="sizeToggle">
+          <button data-size="4">4 × 4</button>
+          <button data-size="6">6 × 6</button>
+          <button data-size="9" class="active">9 × 9</button>
+        </span>
+        <select id="difficulty">
+          <option value="easy" data-i18n="diffEasy">Easy</option>
+          <option value="medium" selected data-i18n="diffMedium">Medium</option>
+          <option value="hard" data-i18n="diffHard">Hard</option>
+        </select>
+        <button id="newPuzzleBtn" data-i18n="newPuzzle">New puzzle</button>
+      </div>
+
+      <div class="toolbar daily-row">
+        <button id="dailyBtn" class="ghost" data-i18n="dailyChallenge">🎯 Daily challenge</button>
+        <span class="daily-streak" id="dailyStreak"></span>
+        <div class="daily-record-label" data-i18n="dailyRecordLabel">Last 30 days</div>
+        <div class="daily-record" id="dailyRecord"></div>
+      </div>
+
+      <div class="board-frame">
+        <div class="board" id="board"></div>
+      </div>
+
+      <div class="toolbar">
+        <button id="clearBtn" class="ghost" data-i18n="clear">Clear</button>
+        <button id="resetBtn" class="ghost" data-i18n="resetClues">Reset to clues</button>
+      </div>
+
+      <div class="toolbar">
+        <button id="animateBtn" class="primary" data-i18n="animateSolve">▶ Animate solve</button>
+        <button id="pauseBtn" disabled data-i18n="pause">Pause</button>
+        <button id="stepBtn" disabled data-i18n="step">Step</button>
+        <button id="instantBtn" class="ghost" data-i18n="solveInstantly">Solve instantly</button>
+        <div class="speed-row">
+          <span data-i18n="slow">SLOW</span>
+          <input type="range" id="speed" min="1" max="200" value="40">
+          <span data-i18n="fast">FAST</span>
+        </div>
+      </div>
+      <p class="hint" id="hintText">Click a cell and type 1–9 to edit. Arrow keys move between cells. Backspace clears.</p>
+    </div>
+
+    <!-- RIGHT: stats + trace log -->
+    <div class="right-col">
+      <div>
+        <div class="stats-grid">
+          <div class="stat">
+            <div class="stat-label" data-i18n="cellsFilled">Cells filled</div>
+            <div class="stat-value" id="statFilled">0 / 81</div>
+          </div>
+          <div class="stat">
+            <div class="stat-label" data-i18n="elapsed">Elapsed</div>
+            <div class="stat-value" id="statTime">0.0s</div>
+          </div>
+          <div class="stat">
+            <div class="stat-label" data-i18n="placementsTried">Placements tried</div>
+            <div class="stat-value accent" id="statTries">0</div>
+          </div>
+          <div class="stat">
+            <div class="stat-label" data-i18n="backtracks">Backtracks</div>
+            <div class="stat-value coral" id="statBacktracks">0</div>
+          </div>
+        </div>
+        <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
+        <div class="rating-badge" id="ratingBadge" style="margin-top:14px;"></div>
+      </div>
+
+      <div class="panel log-panel">
+        <div class="log-header">
+          <span class="log-title"><span class="log-dot" id="logDot"></span><span data-i18n="recursionTrace">Recursion trace</span></span>
+          <span class="log-title" id="logDepth">depth 0</span>
+        </div>
+        <div class="log-body" id="logBody">
+          <div class="log-line info">Waiting for a puzzle to solve…</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <footer>
+    <span id="footerAlgo">Algorithm: recursive backtracking with row / column / 3×3-box constraint checks</span>
+    <span id="footerStatus">Idle</span>
+  </footer>
+
+</div>
+
+<script>
+(() => {
+  // ---------- Size configuration ----------
+  // boxW = box width in columns, boxH = box height in rows
+  const SIZE_CONFIG = {
+    4: { boxW: 2, boxH: 2, difficulty: { easy: 11, medium: 9, hard: 7 } },
+    6: { boxW: 3, boxH: 2, difficulty: { easy: 26, medium: 20, hard: 15 } },
+    9: { boxW: 3, boxH: 3, difficulty: { easy: 40, medium: 32, hard: 26 } }
+  };
+
+  // ---------- i18n ----------
+  const I18N = {
+    en:{legendGiven:"given clue",legendTry:"trying a value",legendBacktrack:"backtracking",legendConfirmed:"confirmed",settingsTitle:"Settings",labelLanguage:"Language",labelTheme:"Theme",themeDark:"Dark",themeLight:"Light",labelCountry:"Country / timezone",close:"Close",diffEasy:"Easy",diffMedium:"Medium",diffHard:"Hard",newPuzzle:"New puzzle",dailyChallenge:"🎯 Daily challenge",clear:"Clear",resetClues:"Reset to clues",animateSolve:"▶ Animate solve",pause:"Pause",step:"Step",solveInstantly:"Solve instantly",slow:"SLOW",fast:"FAST",cellsFilled:"Cells filled",elapsed:"Elapsed",placementsTried:"Placements tried",backtracks:"Backtracks",recursionTrace:"Recursion trace",ratingExcellent:"★ Excellent — flawless run!",ratingGood:"✓ Good solve",ratingSolved:"Solved",dailyStreak:"🔥 {n}-day streak",dailyAlreadyDone:"Already solved today's puzzle!",hintTemplate:"Click a cell and type 1–{n} to edit. Arrow keys move between cells. Backspace clears.",algoTemplate:"Algorithm: recursive backtracking with row / column / {w}×{h}-box constraint checks",statusIdle:"Idle",statusSolving:"Solving…",statusPaused:"Paused",statusSolved:"Solved",statusUnsolvable:"Unsolvable",dailyRecordLabel:"Last 30 days"},
+    es:{legendGiven:"pista inicial",legendTry:"probando un valor",legendBacktrack:"retrocediendo",legendConfirmed:"confirmado",settingsTitle:"Ajustes",labelLanguage:"Idioma",labelTheme:"Tema",themeDark:"Oscuro",themeLight:"Claro",labelCountry:"País / zona horaria",close:"Cerrar",diffEasy:"Fácil",diffMedium:"Medio",diffHard:"Difícil",newPuzzle:"Nuevo puzzle",dailyChallenge:"🎯 Reto diario",clear:"Borrar",resetClues:"Restablecer pistas",animateSolve:"▶ Animar resolución",pause:"Pausar",step:"Paso",solveInstantly:"Resolver al instante",slow:"LENTO",fast:"RÁPIDO",cellsFilled:"Celdas llenas",elapsed:"Transcurrido",placementsTried:"Intentos",backtracks:"Retrocesos",recursionTrace:"Traza de recursión",ratingExcellent:"★ Excelente — ¡sin errores!",ratingGood:"✓ Buena resolución",ratingSolved:"Resuelto",dailyStreak:"🔥 racha de {n} días",dailyAlreadyDone:"Ya resolviste el puzzle de hoy",hintTemplate:"Haz clic en una celda y escribe 1–{n}. Las flechas mueven la selección. Retroceso borra.",algoTemplate:"Algoritmo: backtracking recursivo con restricciones de fila / columna / caja {w}×{h}",statusIdle:"Inactivo",statusSolving:"Resolviendo…",statusPaused:"Pausado",statusSolved:"Resuelto",statusUnsolvable:"Sin solución"},
+    fr:{legendGiven:"indice initial",legendTry:"essai d'une valeur",legendBacktrack:"retour arrière",legendConfirmed:"confirmé",settingsTitle:"Paramètres",labelLanguage:"Langue",labelTheme:"Thème",themeDark:"Sombre",themeLight:"Clair",labelCountry:"Pays / fuseau horaire",close:"Fermer",diffEasy:"Facile",diffMedium:"Moyen",diffHard:"Difficile",newPuzzle:"Nouvelle grille",dailyChallenge:"🎯 Défi du jour",clear:"Effacer",resetClues:"Réinitialiser",animateSolve:"▶ Animer la résolution",pause:"Pause",step:"Étape",solveInstantly:"Résoudre instantanément",slow:"LENT",fast:"RAPIDE",cellsFilled:"Cases remplies",elapsed:"Écoulé",placementsTried:"Essais",backtracks:"Retours arrière",recursionTrace:"Trace de récursion",ratingExcellent:"★ Excellent — sans faute !",ratingGood:"✓ Bonne résolution",ratingSolved:"Résolu",dailyStreak:"🔥 série de {n} jours",dailyAlreadyDone:"Grille du jour déjà résolue",hintTemplate:"Cliquez une case et tapez 1–{n}. Les flèches déplacent la sélection. Retour efface.",algoTemplate:"Algorithme : backtracking récursif avec contraintes ligne / colonne / bloc {w}×{h}",statusIdle:"Inactif",statusSolving:"Résolution…",statusPaused:"En pause",statusSolved:"Résolu",statusUnsolvable:"Aucune solution"},
+    de:{legendGiven:"Vorgabe",legendTry:"Wert wird versucht",legendBacktrack:"Rücksetzung",legendConfirmed:"bestätigt",settingsTitle:"Einstellungen",labelLanguage:"Sprache",labelTheme:"Design",themeDark:"Dunkel",themeLight:"Hell",labelCountry:"Land / Zeitzone",close:"Schließen",diffEasy:"Leicht",diffMedium:"Mittel",diffHard:"Schwer",newPuzzle:"Neues Rätsel",dailyChallenge:"🎯 Tagesrätsel",clear:"Leeren",resetClues:"Zurücksetzen",animateSolve:"▶ Lösung animieren",pause:"Pause",step:"Schritt",solveInstantly:"Sofort lösen",slow:"LANGSAM",fast:"SCHNELL",cellsFilled:"Zellen gefüllt",elapsed:"Verstrichen",placementsTried:"Versuche",backtracks:"Rücksetzungen",recursionTrace:"Rekursionsverlauf",ratingExcellent:"★ Ausgezeichnet — fehlerfrei!",ratingGood:"✓ Gute Lösung",ratingSolved:"Gelöst",dailyStreak:"🔥 {n}-Tage-Serie",dailyAlreadyDone:"Heutiges Rätsel bereits gelöst",hintTemplate:"Zelle anklicken und 1–{n} eingeben. Pfeiltasten bewegen. Rücktaste löscht.",algoTemplate:"Algorithmus: rekursives Backtracking mit Zeilen-/Spalten-/{w}×{h}-Block-Prüfung",statusIdle:"Bereit",statusSolving:"Löse…",statusPaused:"Pausiert",statusSolved:"Gelöst",statusUnsolvable:"Unlösbar"},
+    it:{legendGiven:"indizio iniziale",legendTry:"prova valore",legendBacktrack:"backtracking",legendConfirmed:"confermato",settingsTitle:"Impostazioni",labelLanguage:"Lingua",labelTheme:"Tema",themeDark:"Scuro",themeLight:"Chiaro",labelCountry:"Paese / fuso orario",close:"Chiudi",diffEasy:"Facile",diffMedium:"Medio",diffHard:"Difficile",newPuzzle:"Nuovo schema",dailyChallenge:"🎯 Sfida del giorno",clear:"Cancella",resetClues:"Ripristina indizi",animateSolve:"▶ Anima risoluzione",pause:"Pausa",step:"Passo",solveInstantly:"Risolvi subito",slow:"LENTO",fast:"VELOCE",cellsFilled:"Celle riempite",elapsed:"Trascorso",placementsTried:"Tentativi",backtracks:"Backtrack",recursionTrace:"Traccia ricorsione",ratingExcellent:"★ Eccellente — nessun errore!",ratingGood:"✓ Buona risoluzione",ratingSolved:"Risolto",dailyStreak:"🔥 serie di {n} giorni",dailyAlreadyDone:"Schema di oggi già risolto",hintTemplate:"Clicca una cella e digita 1–{n}. Le frecce spostano. Backspace cancella.",algoTemplate:"Algoritmo: backtracking ricorsivo con vincoli riga / colonna / blocco {w}×{h}",statusIdle:"Inattivo",statusSolving:"Risoluzione…",statusPaused:"In pausa",statusSolved:"Risolto",statusUnsolvable:"Nessuna soluzione"},
+    pt:{legendGiven:"dica inicial",legendTry:"tentando um valor",legendBacktrack:"retrocedendo",legendConfirmed:"confirmado",settingsTitle:"Configurações",labelLanguage:"Idioma",labelTheme:"Tema",themeDark:"Escuro",themeLight:"Claro",labelCountry:"País / fuso horário",close:"Fechar",diffEasy:"Fácil",diffMedium:"Médio",diffHard:"Difícil",newPuzzle:"Novo puzzle",dailyChallenge:"🎯 Desafio diário",clear:"Limpar",resetClues:"Restaurar dicas",animateSolve:"▶ Animar resolução",pause:"Pausar",step:"Passo",solveInstantly:"Resolver instantaneamente",slow:"LENTO",fast:"RÁPIDO",cellsFilled:"Células preenchidas",elapsed:"Decorrido",placementsTried:"Tentativas",backtracks:"Retrocessos",recursionTrace:"Rastreio de recursão",ratingExcellent:"★ Excelente — sem erros!",ratingGood:"✓ Boa resolução",ratingSolved:"Resolvido",dailyStreak:"🔥 sequência de {n} dias",dailyAlreadyDone:"Puzzle de hoje já resolvido",hintTemplate:"Clique numa célula e digite 1–{n}. Setas movem. Backspace apaga.",algoTemplate:"Algoritmo: backtracking recursivo com restrições de linha / coluna / bloco {w}×{h}",statusIdle:"Ocioso",statusSolving:"Resolvendo…",statusPaused:"Pausado",statusSolved:"Resolvido",statusUnsolvable:"Sem solução"},
+    nl:{legendGiven:"gegeven cijfer",legendTry:"waarde proberen",legendBacktrack:"terugkeren",legendConfirmed:"bevestigd",settingsTitle:"Instellingen",labelLanguage:"Taal",labelTheme:"Thema",themeDark:"Donker",themeLight:"Licht",labelCountry:"Land / tijdzone",close:"Sluiten",diffEasy:"Makkelijk",diffMedium:"Gemiddeld",diffHard:"Moeilijk",newPuzzle:"Nieuwe puzzel",dailyChallenge:"🎯 Dagelijkse uitdaging",clear:"Wissen",resetClues:"Reset naar hints",animateSolve:"▶ Animeer oplossing",pause:"Pauze",step:"Stap",solveInstantly:"Direct oplossen",slow:"LANGZAAM",fast:"SNEL",cellsFilled:"Cellen ingevuld",elapsed:"Verstreken",placementsTried:"Pogingen",backtracks:"Terugkeringen",recursionTrace:"Recursiespoor",ratingExcellent:"★ Uitstekend — foutloos!",ratingGood:"✓ Goede oplossing",ratingSolved:"Opgelost",dailyStreak:"🔥 {n}-daagse reeks",dailyAlreadyDone:"Puzzel van vandaag al opgelost",hintTemplate:"Klik een cel en typ 1–{n}. Pijltjes verplaatsen. Backspace wist.",algoTemplate:"Algoritme: recursieve backtracking met rij-/kolom-/{w}×{h}-blokcontrole",statusIdle:"Inactief",statusSolving:"Bezig met oplossen…",statusPaused:"Gepauzeerd",statusSolved:"Opgelost",statusUnsolvable:"Onoplosbaar"},
+    sv:{legendGiven:"given ledtråd",legendTry:"provar ett värde",legendBacktrack:"backar",legendConfirmed:"bekräftad",settingsTitle:"Inställningar",labelLanguage:"Språk",labelTheme:"Tema",themeDark:"Mörkt",themeLight:"Ljust",labelCountry:"Land / tidszon",close:"Stäng",diffEasy:"Lätt",diffMedium:"Medel",diffHard:"Svår",newPuzzle:"Nytt pussel",dailyChallenge:"🎯 Dagens utmaning",clear:"Rensa",resetClues:"Återställ ledtrådar",animateSolve:"▶ Animera lösning",pause:"Paus",step:"Steg",solveInstantly:"Lös direkt",slow:"LÅNGSAM",fast:"SNABB",cellsFilled:"Fyllda rutor",elapsed:"Förfluten tid",placementsTried:"Försök",backtracks:"Återgångar",recursionTrace:"Rekursionsspår",ratingExcellent:"★ Utmärkt — felfritt!",ratingGood:"✓ Bra lösning",ratingSolved:"Löst",dailyStreak:"🔥 {n} dagars svit",dailyAlreadyDone:"Dagens pussel redan löst",hintTemplate:"Klicka en ruta och skriv 1–{n}. Piltangenter flyttar. Backsteg raderar.",algoTemplate:"Algoritm: rekursiv backtracking med rad-/kolumn-/{w}×{h}-block-kontroll",statusIdle:"Inaktiv",statusSolving:"Löser…",statusPaused:"Pausad",statusSolved:"Löst",statusUnsolvable:"Ingen lösning"},
+    da:{legendGiven:"givet hint",legendTry:"prøver en værdi",legendBacktrack:"fortryder",legendConfirmed:"bekræftet",settingsTitle:"Indstillinger",labelLanguage:"Sprog",labelTheme:"Tema",themeDark:"Mørk",themeLight:"Lys",labelCountry:"Land / tidszone",close:"Luk",diffEasy:"Let",diffMedium:"Mellem",diffHard:"Svær",newPuzzle:"Ny opgave",dailyChallenge:"🎯 Dagens udfordring",clear:"Ryd",resetClues:"Nulstil hints",animateSolve:"▶ Animer løsning",pause:"Pause",step:"Trin",solveInstantly:"Løs øjeblikkeligt",slow:"LANGSOM",fast:"HURTIG",cellsFilled:"Udfyldte felter",elapsed:"Forløbet",placementsTried:"Forsøg",backtracks:"Tilbageløb",recursionTrace:"Rekursionsspor",ratingExcellent:"★ Fremragende — fejlfrit!",ratingGood:"✓ God løsning",ratingSolved:"Løst",dailyStreak:"🔥 {n}-dages stime",dailyAlreadyDone:"Dagens opgave allerede løst",hintTemplate:"Klik en celle og tast 1–{n}. Piletaster flytter. Backspace rydder.",algoTemplate:"Algoritme: rekursiv backtracking med række-/kolonne-/{w}×{h}-blok-tjek",statusIdle:"Inaktiv",statusSolving:"Løser…",statusPaused:"Pause",statusSolved:"Løst",statusUnsolvable:"Ingen løsning"},
+    no:{legendGiven:"gitt hint",legendTry:"prøver en verdi",legendBacktrack:"bakkes",legendConfirmed:"bekreftet",settingsTitle:"Innstillinger",labelLanguage:"Språk",labelTheme:"Tema",themeDark:"Mørk",themeLight:"Lys",labelCountry:"Land / tidssone",close:"Lukk",diffEasy:"Lett",diffMedium:"Middels",diffHard:"Vanskelig",newPuzzle:"Nytt puslespill",dailyChallenge:"🎯 Dagens utfordring",clear:"Tøm",resetClues:"Tilbakestill hint",animateSolve:"▶ Animer løsning",pause:"Pause",step:"Steg",solveInstantly:"Løs umiddelbart",slow:"SAKTE",fast:"RASK",cellsFilled:"Fylte celler",elapsed:"Tid brukt",placementsTried:"Forsøk",backtracks:"Tilbaketrekk",recursionTrace:"Rekursjonsspor",ratingExcellent:"★ Utmerket — feilfritt!",ratingGood:"✓ God løsning",ratingSolved:"Løst",dailyStreak:"🔥 {n}-dagers rekke",dailyAlreadyDone:"Dagens puslespill allerede løst",hintTemplate:"Klikk en celle og skriv 1–{n}. Piltaster flytter. Backspace sletter.",algoTemplate:"Algoritme: rekursiv backtracking med rad-/kolonne-/{w}×{h}-blokk-sjekk",statusIdle:"Inaktiv",statusSolving:"Løser…",statusPaused:"Pauset",statusSolved:"Løst",statusUnsolvable:"Ingen løsning"},
+    fi:{legendGiven:"annettu vihje",legendTry:"kokeillaan arvoa",legendBacktrack:"perutaan",legendConfirmed:"vahvistettu",settingsTitle:"Asetukset",labelLanguage:"Kieli",labelTheme:"Teema",themeDark:"Tumma",themeLight:"Vaalea",labelCountry:"Maa / aikavyöhyke",close:"Sulje",diffEasy:"Helppo",diffMedium:"Keskitaso",diffHard:"Vaikea",newPuzzle:"Uusi tehtävä",dailyChallenge:"🎯 Päivän haaste",clear:"Tyhjennä",resetClues:"Palauta vihjeet",animateSolve:"▶ Animoi ratkaisu",pause:"Tauko",step:"Askel",solveInstantly:"Ratkaise heti",slow:"HIDAS",fast:"NOPEA",cellsFilled:"Täytetyt ruudut",elapsed:"Kulunut",placementsTried:"Yritykset",backtracks:"Peruutukset",recursionTrace:"Rekursiojälki",ratingExcellent:"★ Erinomainen — virheetön!",ratingGood:"✓ Hyvä ratkaisu",ratingSolved:"Ratkaistu",dailyStreak:"🔥 {n} päivän putki",dailyAlreadyDone:"Päivän tehtävä jo ratkaistu",hintTemplate:"Napsauta ruutua ja kirjoita 1–{n}. Nuolet siirtävät. Askelpalautin tyhjentää.",algoTemplate:"Algoritmi: rekursiivinen backtracking rivi-/sarake-/{w}×{h}-lohkotarkistuksella",statusIdle:"Valmiustilassa",statusSolving:"Ratkaistaan…",statusPaused:"Tauolla",statusSolved:"Ratkaistu",statusUnsolvable:"Ei ratkaisua"},
+    pl:{legendGiven:"podana wskazówka",legendTry:"próba wartości",legendBacktrack:"cofanie",legendConfirmed:"potwierdzone",settingsTitle:"Ustawienia",labelLanguage:"Język",labelTheme:"Motyw",themeDark:"Ciemny",themeLight:"Jasny",labelCountry:"Kraj / strefa czasowa",close:"Zamknij",diffEasy:"Łatwy",diffMedium:"Średni",diffHard:"Trudny",newPuzzle:"Nowa łamigłówka",dailyChallenge:"🎯 Codzienne wyzwanie",clear:"Wyczyść",resetClues:"Przywróć wskazówki",animateSolve:"▶ Animuj rozwiązanie",pause:"Pauza",step:"Krok",solveInstantly:"Rozwiąż natychmiast",slow:"WOLNO",fast:"SZYBKO",cellsFilled:"Wypełnione pola",elapsed:"Upłynęło",placementsTried:"Próby",backtracks:"Cofnięcia",recursionTrace:"Ślad rekurencji",ratingExcellent:"★ Znakomicie — bezbłędnie!",ratingGood:"✓ Dobre rozwiązanie",ratingSolved:"Rozwiązano",dailyStreak:"🔥 seria {n} dni",dailyAlreadyDone:"Dzisiejsza łamigłówka już rozwiązana",hintTemplate:"Kliknij pole i wpisz 1–{n}. Strzałki przesuwają. Backspace czyści.",algoTemplate:"Algorytm: rekurencyjny backtracking ze sprawdzaniem wiersza / kolumny / bloku {w}×{h}",statusIdle:"Bezczynny",statusSolving:"Rozwiązywanie…",statusPaused:"Wstrzymano",statusSolved:"Rozwiązano",statusUnsolvable:"Brak rozwiązania"},
+    cs:{legendGiven:"zadaná nápověda",legendTry:"zkouší hodnotu",legendBacktrack:"návrat zpět",legendConfirmed:"potvrzeno",settingsTitle:"Nastavení",labelLanguage:"Jazyk",labelTheme:"Motiv",themeDark:"Tmavý",themeLight:"Světlý",labelCountry:"Země / časové pásmo",close:"Zavřít",diffEasy:"Lehká",diffMedium:"Střední",diffHard:"Těžká",newPuzzle:"Nová hádanka",dailyChallenge:"🎯 Denní výzva",clear:"Vymazat",resetClues:"Obnovit nápovědy",animateSolve:"▶ Animovat řešení",pause:"Pauza",step:"Krok",solveInstantly:"Vyřešit okamžitě",slow:"POMALU",fast:"RYCHLE",cellsFilled:"Vyplněná pole",elapsed:"Uplynulo",placementsTried:"Pokusy",backtracks:"Návraty",recursionTrace:"Stopa rekurze",ratingExcellent:"★ Vynikající — bezchybně!",ratingGood:"✓ Dobré řešení",ratingSolved:"Vyřešeno",dailyStreak:"🔥 {n}denní série",dailyAlreadyDone:"Dnešní hádanka už vyřešena",hintTemplate:"Klikněte na pole a napište 1–{n}. Šipky posouvají. Backspace maže.",algoTemplate:"Algoritmus: rekurzivní backtracking s kontrolou řádku / sloupce / bloku {w}×{h}",statusIdle:"Nečinné",statusSolving:"Řeší se…",statusPaused:"Pozastaveno",statusSolved:"Vyřešeno",statusUnsolvable:"Bez řešení"},
+    ru:{legendGiven:"начальная подсказка",legendTry:"пробуем значение",legendBacktrack:"откат",legendConfirmed:"подтверждено",settingsTitle:"Настройки",labelLanguage:"Язык",labelTheme:"Тема",themeDark:"Тёмная",themeLight:"Светлая",labelCountry:"Страна / часовой пояс",close:"Закрыть",diffEasy:"Лёгкий",diffMedium:"Средний",diffHard:"Сложный",newPuzzle:"Новая головоломка",dailyChallenge:"🎯 Задача дня",clear:"Очистить",resetClues:"Сбросить к подсказкам",animateSolve:"▶ Анимировать решение",pause:"Пауза",step:"Шаг",solveInstantly:"Решить мгновенно",slow:"МЕДЛЕННО",fast:"БЫСТРО",cellsFilled:"Заполнено клеток",elapsed:"Прошло",placementsTried:"Попытки",backtracks:"Откаты",recursionTrace:"Трассировка рекурсии",ratingExcellent:"★ Отлично — без единой ошибки!",ratingGood:"✓ Хорошее решение",ratingSolved:"Решено",dailyStreak:"🔥 серия {n} дней",dailyAlreadyDone:"Сегодняшняя головоломка уже решена",hintTemplate:"Кликните клетку и введите 1–{n}. Стрелки перемещают. Backspace очищает.",algoTemplate:"Алгоритм: рекурсивный backtracking с проверкой строки / столбца / блока {w}×{h}",statusIdle:"Ожидание",statusSolving:"Решение…",statusPaused:"Пауза",statusSolved:"Решено",statusUnsolvable:"Решения нет"},
+    uk:{legendGiven:"початкова підказка",legendTry:"пробуємо значення",legendBacktrack:"відкат",legendConfirmed:"підтверджено",settingsTitle:"Налаштування",labelLanguage:"Мова",labelTheme:"Тема",themeDark:"Темна",themeLight:"Світла",labelCountry:"Країна / часовий пояс",close:"Закрити",diffEasy:"Легкий",diffMedium:"Середній",diffHard:"Складний",newPuzzle:"Нова головоломка",dailyChallenge:"🎯 Завдання дня",clear:"Очистити",resetClues:"Скинути до підказок",animateSolve:"▶ Анімувати розв'язання",pause:"Пауза",step:"Крок",solveInstantly:"Розв'язати миттєво",slow:"ПОВІЛЬНО",fast:"ШВИДКО",cellsFilled:"Заповнено клітинок",elapsed:"Минуло",placementsTried:"Спроби",backtracks:"Відкати",recursionTrace:"Трасування рекурсії",ratingExcellent:"★ Відмінно — без жодної помилки!",ratingGood:"✓ Гарне рішення",ratingSolved:"Розв'язано",dailyStreak:"🔥 серія {n} днів",dailyAlreadyDone:"Сьогоднішню головоломку вже розв'язано",hintTemplate:"Клацніть клітинку і введіть 1–{n}. Стрілки переміщують. Backspace очищає.",algoTemplate:"Алгоритм: рекурсивний backtracking з перевіркою рядка / стовпця / блоку {w}×{h}",statusIdle:"Очікування",statusSolving:"Розв'язання…",statusPaused:"Пауза",statusSolved:"Розв'язано",statusUnsolvable:"Немає розв'язку"},
+    el:{legendGiven:"αρχικό στοιχείο",legendTry:"δοκιμή τιμής",legendBacktrack:"οπισθοχώρηση",legendConfirmed:"επιβεβαιωμένο",settingsTitle:"Ρυθμίσεις",labelLanguage:"Γλώσσα",labelTheme:"Θέμα",themeDark:"Σκούρο",themeLight:"Ανοιχτό",labelCountry:"Χώρα / ζώνη ώρας",close:"Κλείσιμο",diffEasy:"Εύκολο",diffMedium:"Μέτριο",diffHard:"Δύσκολο",newPuzzle:"Νέος γρίφος",dailyChallenge:"🎯 Καθημερινή πρόκληση",clear:"Καθαρισμός",resetClues:"Επαναφορά στοιχείων",animateSolve:"▶ Κίνηση επίλυσης",pause:"Παύση",step:"Βήμα",solveInstantly:"Άμεση επίλυση",slow:"ΑΡΓΟ",fast:"ΓΡΗΓΟΡΟ",cellsFilled:"Γεμάτα κελιά",elapsed:"Χρόνος",placementsTried:"Προσπάθειες",backtracks:"Οπισθοχωρήσεις",recursionTrace:"Ίχνος αναδρομής",ratingExcellent:"★ Εξαιρετικό — άψογα!",ratingGood:"✓ Καλή επίλυση",ratingSolved:"Λύθηκε",dailyStreak:"🔥 σερί {n} ημερών",dailyAlreadyDone:"Ο σημερινός γρίφος έχει ήδη λυθεί",hintTemplate:"Κάντε κλικ σε ένα κελί και πληκτρολογήστε 1–{n}. Τα βέλη μετακινούν. Το Backspace σβήνει.",algoTemplate:"Αλγόριθμος: αναδρομικό backtracking με έλεγχο γραμμής / στήλης / μπλοκ {w}×{h}",statusIdle:"Αδρανές",statusSolving:"Επίλυση…",statusPaused:"Σε παύση",statusSolved:"Λύθηκε",statusUnsolvable:"Χωρίς λύση"},
+    tr:{legendGiven:"verilen ipucu",legendTry:"değer deneniyor",legendBacktrack:"geri izleme",legendConfirmed:"onaylandı",settingsTitle:"Ayarlar",labelLanguage:"Dil",labelTheme:"Tema",themeDark:"Koyu",themeLight:"Açık",labelCountry:"Ülke / saat dilimi",close:"Kapat",diffEasy:"Kolay",diffMedium:"Orta",diffHard:"Zor",newPuzzle:"Yeni bulmaca",dailyChallenge:"🎯 Günlük görev",clear:"Temizle",resetClues:"İpuçlarına sıfırla",animateSolve:"▶ Çözümü canlandır",pause:"Duraklat",step:"Adım",solveInstantly:"Anında çöz",slow:"YAVAŞ",fast:"HIZLI",cellsFilled:"Dolu hücreler",elapsed:"Geçen süre",placementsTried:"Denemeler",backtracks:"Geri dönüşler",recursionTrace:"Özyineleme izi",ratingExcellent:"★ Mükemmel — hatasız!",ratingGood:"✓ İyi çözüm",ratingSolved:"Çözüldü",dailyStreak:"🔥 {n} günlük seri",dailyAlreadyDone:"Bugünkü bulmaca zaten çözüldü",hintTemplate:"Bir hücreye tıklayın ve 1–{n} yazın. Oklar taşır. Backspace siler.",algoTemplate:"Algoritma: satır / sütun / {w}×{h} blok kontrollü özyinelemeli backtracking",statusIdle:"Boşta",statusSolving:"Çözülüyor…",statusPaused:"Duraklatıldı",statusSolved:"Çözüldü",statusUnsolvable:"Çözüm yok"},
+    ar:{legendGiven:"رقم معطى",legendTry:"تجربة قيمة",legendBacktrack:"تراجع",legendConfirmed:"مؤكَّد",settingsTitle:"الإعدادات",labelLanguage:"اللغة",labelTheme:"المظهر",themeDark:"داكن",themeLight:"فاتح",labelCountry:"الدولة / المنطقة الزمنية",close:"إغلاق",diffEasy:"سهل",diffMedium:"متوسط",diffHard:"صعب",newPuzzle:"لغز جديد",dailyChallenge:"🎯 تحدي اليوم",clear:"مسح",resetClues:"إعادة الضبط",animateSolve:"▶ تحريك الحل",pause:"إيقاف مؤقت",step:"خطوة",solveInstantly:"حل فوري",slow:"بطيء",fast:"سريع",cellsFilled:"الخلايا المملوءة",elapsed:"الوقت المنقضي",placementsTried:"المحاولات",backtracks:"التراجعات",recursionTrace:"أثر التكرار",ratingExcellent:"★ ممتاز — بلا أخطاء!",ratingGood:"✓ حل جيد",ratingSolved:"تم الحل",dailyStreak:"🔥 سلسلة {n} أيام",dailyAlreadyDone:"تم حل لغز اليوم بالفعل",hintTemplate:"انقر على خلية واكتب 1–{n}. الأسهم تنقل التحديد. Backspace يمسح.",algoTemplate:"الخوارزمية: تراجع تكراري مع فحص الصف / العمود / الكتلة {w}×{h}",statusIdle:"خامل",statusSolving:"جارٍ الحل…",statusPaused:"متوقف مؤقتًا",statusSolved:"تم الحل",statusUnsolvable:"لا يوجد حل"},
+    he:{legendGiven:"רמז נתון",legendTry:"בודק ערך",legendBacktrack:"נסיגה",legendConfirmed:"אושר",settingsTitle:"הגדרות",labelLanguage:"שפה",labelTheme:"ערכת נושא",themeDark:"כהה",themeLight:"בהיר",labelCountry:"מדינה / אזור זמן",close:"סגור",diffEasy:"קל",diffMedium:"בינוני",diffHard:"קשה",newPuzzle:"פאזל חדש",dailyChallenge:"🎯 אתגר יומי",clear:"נקה",resetClues:"אפס לרמזים",animateSolve:"▶ הנפש פתרון",pause:"השהה",step:"צעד",solveInstantly:"פתור מיידית",slow:"איטי",fast:"מהיר",cellsFilled:"תאים מלאים",elapsed:"זמן שחלף",placementsTried:"ניסיונות",backtracks:"נסיגות",recursionTrace:"עקבות רקורסיה",ratingExcellent:"★ מצוין — ללא טעויות!",ratingGood:"✓ פתרון טוב",ratingSolved:"נפתר",dailyStreak:"🔥 רצף של {n} ימים",dailyAlreadyDone:"החידה של היום כבר נפתרה",hintTemplate:"לחץ על תא והקלד 1–{n}. החצים מזיזים. Backspace מוחק.",algoTemplate:"אלגוריתם: backtracking רקורסיבי עם בדיקת שורה / עמודה / בלוק {w}×{h}",statusIdle:"ממתין",statusSolving:"פותר…",statusPaused:"מושהה",statusSolved:"נפתר",statusUnsolvable:"אין פתרון"},
+    hi:{legendGiven:"दी गई संकेत",legendTry:"मान आज़मा रहे हैं",legendBacktrack:"वापसी",legendConfirmed:"पुष्टि हुई",settingsTitle:"सेटिंग्स",labelLanguage:"भाषा",labelTheme:"थीम",themeDark:"डार्क",themeLight:"लाइट",labelCountry:"देश / समय क्षेत्र",close:"बंद करें",diffEasy:"आसान",diffMedium:"मध्यम",diffHard:"कठिन",newPuzzle:"नया पहेली",dailyChallenge:"🎯 दैनिक चुनौती",clear:"साफ़ करें",resetClues:"संकेतों पर रीसेट करें",animateSolve:"▶ हल एनिमेट करें",pause:"रोकें",step:"चरण",solveInstantly:"तुरंत हल करें",slow:"धीमा",fast:"तेज़",cellsFilled:"भरी कोशिकाएँ",elapsed:"बीता समय",placementsTried:"प्रयास",backtracks:"वापसियाँ",recursionTrace:"पुनरावृत्ति ट्रेस",ratingExcellent:"★ उत्कृष्ट — त्रुटिरहित!",ratingGood:"✓ अच्छा समाधान",ratingSolved:"हल हो गया",dailyStreak:"🔥 {n}-दिन की लकीर",dailyAlreadyDone:"आज की पहेली पहले ही हल हो चुकी है",hintTemplate:"किसी सेल पर क्लिक करें और 1–{n} टाइप करें। तीर चयन को घुमाते हैं। बैकस्पेस साफ़ करता है।",algoTemplate:"एल्गोरिदम: पंक्ति / स्तंभ / {w}×{h}-ब्लॉक जाँच के साथ पुनरावर्ती बैकट्रैकिंग",statusIdle:"निष्क्रिय",statusSolving:"हल हो रहा है…",statusPaused:"रुका हुआ",statusSolved:"हल हो गया",statusUnsolvable:"कोई हल नहीं"},
+    bn:{legendGiven:"প্রদত্ত সূত্র",legendTry:"মান চেষ্টা করা হচ্ছে",legendBacktrack:"পিছিয়ে যাওয়া",legendConfirmed:"নিশ্চিত",settingsTitle:"সেটিংস",labelLanguage:"ভাষা",labelTheme:"থিম",themeDark:"ডার্ক",themeLight:"লাইট",labelCountry:"দেশ / সময় অঞ্চল",close:"বন্ধ করুন",diffEasy:"সহজ",diffMedium:"মাঝারি",diffHard:"কঠিন",newPuzzle:"নতুন পাজল",dailyChallenge:"🎯 দৈনিক চ্যালেঞ্জ",clear:"মুছুন",resetClues:"সূত্রে রিসেট করুন",animateSolve:"▶ সমাধান অ্যানিমেট করুন",pause:"বিরতি",step:"ধাপ",solveInstantly:"তাৎক্ষণিক সমাধান",slow:"ধীর",fast:"দ্রুত",cellsFilled:"পূর্ণ কোষ",elapsed:"অতিবাহিত সময়",placementsTried:"চেষ্টা",backtracks:"প্রত্যাবর্তন",recursionTrace:"পুনরাবৃত্তি ট্রেস",ratingExcellent:"★ চমৎকার — নিখুঁত!",ratingGood:"✓ ভালো সমাধান",ratingSolved:"সমাধান হয়েছে",dailyStreak:"🔥 {n} দিনের ধারা",dailyAlreadyDone:"আজকের পাজল ইতিমধ্যে সমাধান হয়েছে",hintTemplate:"একটি ঘরে ক্লিক করুন এবং 1–{n} টাইপ করুন। তীরচিহ্ন সরায়। ব্যাকস্পেস মুছে দেয়।",algoTemplate:"অ্যালগরিদম: সারি / কলাম / {w}×{h}-ব্লক পরীক্ষাসহ পুনরাবৃত্তিমূলক ব্যাকট্র্যাকিং",statusIdle:"নিষ্ক্রিয়",statusSolving:"সমাধান হচ্ছে…",statusPaused:"বিরতি দেওয়া",statusSolved:"সমাধান হয়েছে",statusUnsolvable:"কোনো সমাধান নেই"},
+    "zh-CN":{legendGiven:"给定提示",legendTry:"尝试数值",legendBacktrack:"回溯",legendConfirmed:"已确认",settingsTitle:"设置",labelLanguage:"语言",labelTheme:"主题",themeDark:"深色",themeLight:"浅色",labelCountry:"国家/时区",close:"关闭",diffEasy:"简单",diffMedium:"中等",diffHard:"困难",newPuzzle:"新谜题",dailyChallenge:"🎯 每日挑战",clear:"清空",resetClues:"重置为提示",animateSolve:"▶ 动画演示求解",pause:"暂停",step:"单步",solveInstantly:"立即求解",slow:"慢",fast:"快",cellsFilled:"已填格数",elapsed:"用时",placementsTried:"尝试次数",backtracks:"回溯次数",recursionTrace:"递归轨迹",ratingExcellent:"★ 完美 — 全程无误！",ratingGood:"✓ 解得不错",ratingSolved:"已解出",dailyStreak:"🔥 连续 {n} 天",dailyAlreadyDone:"今日谜题已完成",hintTemplate:"点击格子并输入 1–{n}。方向键移动。退格键清除。",algoTemplate:"算法：带行/列/{w}×{h}宫格约束检查的递归回溯法",statusIdle:"空闲",statusSolving:"求解中…",statusPaused:"已暂停",statusSolved:"已解出",statusUnsolvable:"无解"},
+    "zh-TW":{legendGiven:"給定提示",legendTry:"嘗試數值",legendBacktrack:"回溯",legendConfirmed:"已確認",settingsTitle:"設定",labelLanguage:"語言",labelTheme:"主題",themeDark:"深色",themeLight:"淺色",labelCountry:"國家/時區",close:"關閉",diffEasy:"簡單",diffMedium:"中等",diffHard:"困難",newPuzzle:"新謎題",dailyChallenge:"🎯 每日挑戰",clear:"清空",resetClues:"重設為提示",animateSolve:"▶ 動畫演示求解",pause:"暫停",step:"單步",solveInstantly:"立即求解",slow:"慢",fast:"快",cellsFilled:"已填格數",elapsed:"用時",placementsTried:"嘗試次數",backtracks:"回溯次數",recursionTrace:"遞迴軌跡",ratingExcellent:"★ 完美 — 全程無誤！",ratingGood:"✓ 解得不錯",ratingSolved:"已解出",dailyStreak:"🔥 連續 {n} 天",dailyAlreadyDone:"今日謎題已完成",hintTemplate:"點擊格子並輸入 1–{n}。方向鍵移動。退格鍵清除。",algoTemplate:"演算法：帶行/列/{w}×{h}宮格約束檢查的遞迴回溯法",statusIdle:"閒置",statusSolving:"求解中…",statusPaused:"已暫停",statusSolved:"已解出",statusUnsolvable:"無解"},
+    ja:{legendGiven:"最初のヒント",legendTry:"値を試行中",legendBacktrack:"バックトラック",legendConfirmed:"確定",settingsTitle:"設定",labelLanguage:"言語",labelTheme:"テーマ",themeDark:"ダーク",themeLight:"ライト",labelCountry:"国 / タイムゾーン",close:"閉じる",diffEasy:"簡単",diffMedium:"普通",diffHard:"難しい",newPuzzle:"新しいパズル",dailyChallenge:"🎯 デイリーチャレンジ",clear:"クリア",resetClues:"ヒントに戻す",animateSolve:"▶ 求解をアニメーション表示",pause:"一時停止",step:"ステップ",solveInstantly:"即座に解く",slow:"遅い",fast:"速い",cellsFilled:"入力済みマス",elapsed:"経過時間",placementsTried:"試行回数",backtracks:"バックトラック回数",recursionTrace:"再帰トレース",ratingExcellent:"★ 素晴らしい — 完璧な解答！",ratingGood:"✓ 良い解答",ratingSolved:"解けました",dailyStreak:"🔥 {n}日連続",dailyAlreadyDone:"今日のパズルは解答済みです",hintTemplate:"マスをクリックして1〜{n}を入力。矢印キーで移動。Backspaceで消去。",algoTemplate:"アルゴリズム：行・列・{w}×{h}ブロックの制約チェックを伴う再帰的バックトラッキング",statusIdle:"待機中",statusSolving:"解答中…",statusPaused:"一時停止中",statusSolved:"解けました",statusUnsolvable:"解なし"},
+    ko:{legendGiven:"주어진 힌트",legendTry:"값 시도 중",legendBacktrack:"백트래킹",legendConfirmed:"확정됨",settingsTitle:"설정",labelLanguage:"언어",labelTheme:"테마",themeDark:"다크",themeLight:"라이트",labelCountry:"국가 / 시간대",close:"닫기",diffEasy:"쉬움",diffMedium:"보통",diffHard:"어려움",newPuzzle:"새 퍼즐",dailyChallenge:"🎯 데일리 챌린지",clear:"지우기",resetClues:"힌트로 초기화",animateSolve:"▶ 풀이 애니메이션",pause:"일시정지",step:"단계",solveInstantly:"즉시 풀기",slow:"느림",fast:"빠름",cellsFilled:"채워진 칸",elapsed:"경과 시간",placementsTried:"시도 횟수",backtracks:"백트랙 횟수",recursionTrace:"재귀 추적",ratingExcellent:"★ 훌륭함 — 완벽한 풀이!",ratingGood:"✓ 좋은 풀이",ratingSolved:"해결됨",dailyStreak:"🔥 {n}일 연속",dailyAlreadyDone:"오늘의 퍼즐은 이미 해결했습니다",hintTemplate:"칸을 클릭하고 1–{n}을 입력하세요. 화살표로 이동, Backspace로 지웁니다.",algoTemplate:"알고리즘: 행/열/{w}×{h} 블록 제약 검사를 포함한 재귀적 백트래킹",statusIdle:"대기 중",statusSolving:"푸는 중…",statusPaused:"일시정지됨",statusSolved:"해결됨",statusUnsolvable:"해결 불가"},
+    vi:{legendGiven:"gợi ý ban đầu",legendTry:"đang thử giá trị",legendBacktrack:"quay lui",legendConfirmed:"đã xác nhận",settingsTitle:"Cài đặt",labelLanguage:"Ngôn ngữ",labelTheme:"Giao diện",themeDark:"Tối",themeLight:"Sáng",labelCountry:"Quốc gia / múi giờ",close:"Đóng",diffEasy:"Dễ",diffMedium:"Trung bình",diffHard:"Khó",newPuzzle:"Câu đố mới",dailyChallenge:"🎯 Thử thách hàng ngày",clear:"Xóa",resetClues:"Đặt lại gợi ý",animateSolve:"▶ Hoạt ảnh giải",pause:"Tạm dừng",step:"Từng bước",solveInstantly:"Giải ngay",slow:"CHẬM",fast:"NHANH",cellsFilled:"Ô đã điền",elapsed:"Thời gian",placementsTried:"Số lần thử",backtracks:"Số lần quay lui",recursionTrace:"Dấu vết đệ quy",ratingExcellent:"★ Xuất sắc — không lỗi!",ratingGood:"✓ Giải tốt",ratingSolved:"Đã giải",dailyStreak:"🔥 chuỗi {n} ngày",dailyAlreadyDone:"Câu đố hôm nay đã được giải",hintTemplate:"Nhấp vào ô và nhập 1–{n}. Phím mũi tên di chuyển. Backspace xóa.",algoTemplate:"Thuật toán: quay lui đệ quy với kiểm tra hàng / cột / khối {w}×{h}",statusIdle:"Chờ",statusSolving:"Đang giải…",statusPaused:"Đã tạm dừng",statusSolved:"Đã giải",statusUnsolvable:"Không có lời giải"},
+    th:{legendGiven:"คำใบ้เริ่มต้น",legendTry:"กำลังลองค่า",legendBacktrack:"ย้อนกลับ",legendConfirmed:"ยืนยันแล้ว",settingsTitle:"การตั้งค่า",labelLanguage:"ภาษา",labelTheme:"ธีม",themeDark:"มืด",themeLight:"สว่าง",labelCountry:"ประเทศ / เขตเวลา",close:"ปิด",diffEasy:"ง่าย",diffMedium:"ปานกลาง",diffHard:"ยาก",newPuzzle:"ปริศนาใหม่",dailyChallenge:"🎯 ภารกิจประจำวัน",clear:"ล้าง",resetClues:"รีเซ็ตเป็นคำใบ้",animateSolve:"▶ แสดงภาพเคลื่อนไหวการแก้",pause:"หยุดชั่วคราว",step:"ทีละขั้น",solveInstantly:"แก้ทันที",slow:"ช้า",fast:"เร็ว",cellsFilled:"ช่องที่เติมแล้ว",elapsed:"เวลาที่ใช้",placementsTried:"จำนวนครั้งที่ลอง",backtracks:"จำนวนการย้อนกลับ",recursionTrace:"ร่องรอยการเรียกซ้ำ",ratingExcellent:"★ ยอดเยี่ยม — ไม่มีข้อผิดพลาด!",ratingGood:"✓ แก้ได้ดี",ratingSolved:"แก้แล้ว",dailyStreak:"🔥 ต่อเนื่อง {n} วัน",dailyAlreadyDone:"ปริศนาวันนี้แก้ไปแล้ว",hintTemplate:"คลิกช่องแล้วพิมพ์ 1–{n} ปุ่มลูกศรย้ายตำแหน่ง Backspace ลบ",algoTemplate:"อัลกอริทึม: การย้อนกลับแบบเรียกซ้ำพร้อมตรวจสอบแถว / คอลัมน์ / บล็อก {w}×{h}",statusIdle:"ว่าง",statusSolving:"กำลังแก้…",statusPaused:"หยุดชั่วคราว",statusSolved:"แก้แล้ว",statusUnsolvable:"ไม่มีคำตอบ"},
+    id:{legendGiven:"petunjuk awal",legendTry:"mencoba nilai",legendBacktrack:"mundur",legendConfirmed:"terkonfirmasi",settingsTitle:"Pengaturan",labelLanguage:"Bahasa",labelTheme:"Tema",themeDark:"Gelap",themeLight:"Terang",labelCountry:"Negara / zona waktu",close:"Tutup",diffEasy:"Mudah",diffMedium:"Sedang",diffHard:"Sulit",newPuzzle:"Teka-teki baru",dailyChallenge:"🎯 Tantangan harian",clear:"Hapus",resetClues:"Reset ke petunjuk",animateSolve:"▶ Animasikan solusi",pause:"Jeda",step:"Langkah",solveInstantly:"Selesaikan instan",slow:"LAMBAT",fast:"CEPAT",cellsFilled:"Sel terisi",elapsed:"Waktu berlalu",placementsTried:"Percobaan",backtracks:"Kemunduran",recursionTrace:"Jejak rekursi",ratingExcellent:"★ Luar biasa — tanpa kesalahan!",ratingGood:"✓ Solusi bagus",ratingSolved:"Terpecahkan",dailyStreak:"🔥 rentetan {n} hari",dailyAlreadyDone:"Teka-teki hari ini sudah diselesaikan",hintTemplate:"Klik sel dan ketik 1–{n}. Panah memindahkan pilihan. Backspace menghapus.",algoTemplate:"Algoritma: backtracking rekursif dengan pemeriksaan baris / kolom / blok {w}×{h}",statusIdle:"Diam",statusSolving:"Menyelesaikan…",statusPaused:"Dijeda",statusSolved:"Terpecahkan",statusUnsolvable:"Tidak ada solusi"},
+    ms:{legendGiven:"petunjuk awal",legendTry:"mencuba nilai",legendBacktrack:"undur",legendConfirmed:"disahkan",settingsTitle:"Tetapan",labelLanguage:"Bahasa",labelTheme:"Tema",themeDark:"Gelap",themeLight:"Terang",labelCountry:"Negara / zon masa",close:"Tutup",diffEasy:"Mudah",diffMedium:"Sederhana",diffHard:"Sukar",newPuzzle:"Teka-teki baharu",dailyChallenge:"🎯 Cabaran harian",clear:"Kosongkan",resetClues:"Set semula petunjuk",animateSolve:"▶ Animasikan penyelesaian",pause:"Jeda",step:"Langkah",solveInstantly:"Selesaikan segera",slow:"PERLAHAN",fast:"PANTAS",cellsFilled:"Sel diisi",elapsed:"Masa berlalu",placementsTried:"Percubaan",backtracks:"Pengunduran",recursionTrace:"Jejak rekursi",ratingExcellent:"★ Cemerlang — tiada kesilapan!",ratingGood:"✓ Penyelesaian baik",ratingSolved:"Selesai",dailyStreak:"🔥 rentetan {n} hari",dailyAlreadyDone:"Teka-teki hari ini sudah diselesaikan",hintTemplate:"Klik sel dan taip 1–{n}. Anak panah gerakkan pilihan. Backspace memadam.",algoTemplate:"Algoritma: backtracking rekursif dengan pemeriksaan baris / lajur / blok {w}×{h}",statusIdle:"Diam",statusSolving:"Menyelesaikan…",statusPaused:"Dijeda",statusSolved:"Selesai",statusUnsolvable:"Tiada penyelesaian"}
+  };
+  const LANG_NAMES = {en:"English",es:"Español",fr:"Français",de:"Deutsch",it:"Italiano",pt:"Português",nl:"Nederlands",sv:"Svenska",da:"Dansk",no:"Norsk",fi:"Suomi",pl:"Polski",cs:"Čeština",ru:"Русский",uk:"Українська",el:"Ελληνικά",tr:"Türkçe",ar:"العربية",he:"עברית",hi:"हिन्दी",bn:"বাংলা","zh-CN":"中文（简体）","zh-TW":"中文（繁體）",ja:"日本語",ko:"한국어",vi:"Tiếng Việt",th:"ไทย",id:"Bahasa Indonesia",ms:"Bahasa Melayu"};
+  const RTL_LANGS = new Set(['ar','he']);
+  let currentLang = 'en';
+
+  function t(key) {
+    return (I18N[currentLang] && I18N[currentLang][key]) || I18N.en[key] || key;
+  }
+  function tFormat(key, vals) {
+    let s = t(key);
+    Object.keys(vals).forEach(k => { s = s.replace(`{${k}}`, vals[k]); });
+    return s;
+  }
+  function applyI18n() {
+    document.documentElement.lang = currentLang;
+    document.documentElement.dir = RTL_LANGS.has(currentLang) ? 'rtl' : 'ltr';
+    document.querySelectorAll('[data-i18n]').forEach(el => {
+      el.textContent = t(el.dataset.i18n);
+    });
+    hintText.textContent = tFormat('hintTemplate', { n: N });
+    footerAlgo.textContent = tFormat('algoTemplate', { w: boxW, h: boxH });
+    if (footerStatus.dataset.statusKey) footerStatus.textContent = t(footerStatus.dataset.statusKey);
+    updateDailyStreakDisplay();
+  }
+  function setStatus(key) {
+    footerStatus.dataset.statusKey = key;
+    footerStatus.textContent = t(key);
+  }
+
+  // ---------- Country -> timezone ----------
+  const COUNTRY_TZ = [
+    ['United States','America/New_York'],['United Kingdom','Europe/London'],['Canada','America/Toronto'],
+    ['India','Asia/Kolkata'],['Germany','Europe/Berlin'],['France','Europe/Paris'],['Spain','Europe/Madrid'],
+    ['Italy','Europe/Rome'],['Netherlands','Europe/Amsterdam'],['Sweden','Europe/Stockholm'],
+    ['Poland','Europe/Warsaw'],['Russia','Europe/Moscow'],['Ukraine','Europe/Kyiv'],['Turkey','Europe/Istanbul'],
+    ['United Arab Emirates','Asia/Dubai'],['Israel','Asia/Jerusalem'],['Saudi Arabia','Asia/Riyadh'],
+    ['China','Asia/Shanghai'],['Taiwan','Asia/Taipei'],['Japan','Asia/Tokyo'],['South Korea','Asia/Seoul'],
+    ['Vietnam','Asia/Ho_Chi_Minh'],['Thailand','Asia/Bangkok'],['Indonesia','Asia/Jakarta'],
+    ['Malaysia','Asia/Kuala_Lumpur'],['Singapore','Asia/Singapore'],['Bangladesh','Asia/Dhaka'],
+    ['Australia','Australia/Sydney'],['New Zealand','Pacific/Auckland'],['Brazil','America/Sao_Paulo'],
+    ['Mexico','America/Mexico_City'],['Argentina','America/Argentina/Buenos_Aires'],['Egypt','Africa/Cairo'],
+    ['South Africa','Africa/Johannesburg'],['Nigeria','Africa/Lagos'],['Greece','Europe/Athens'],
+    ['Finland','Europe/Helsinki'],['Norway','Europe/Oslo'],['Denmark','Europe/Copenhagen'],
+    ['Czech Republic','Europe/Prague'],['Portugal','Europe/Lisbon']
+  ];
+  let currentTZ = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+
+  function populateSettingsControls() {
+    const langSel = document.getElementById('languageSel');
+    langSel.innerHTML = '';
+    Object.keys(LANG_NAMES).forEach(code => {
+      const opt = document.createElement('option');
+      opt.value = code; opt.textContent = LANG_NAMES[code];
+      if (code === currentLang) opt.selected = true;
+      langSel.appendChild(opt);
+    });
+    const countrySel = document.getElementById('countrySel');
+    countrySel.innerHTML = '';
+    COUNTRY_TZ.forEach(([name, tz]) => {
+      const opt = document.createElement('option');
+      opt.value = tz; opt.textContent = name;
+      if (tz === currentTZ) opt.selected = true;
+      countrySel.appendChild(opt);
+    });
+    if (!COUNTRY_TZ.some(([, tz]) => tz === currentTZ)) {
+      const opt = document.createElement('option');
+      opt.value = currentTZ; opt.textContent = currentTZ; opt.selected = true;
+      countrySel.prepend(opt);
+    }
+  }
+
+  function updateClock() {
+    const clockTime = document.getElementById('clockTime');
+    const clockZone = document.getElementById('clockZone');
+    try {
+      const now = new Date();
+      clockTime.textContent = new Intl.DateTimeFormat(currentLang, { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false, timeZone: currentTZ }).format(now);
+      clockZone.textContent = currentTZ.replace('_', ' ');
+    } catch (e) {
+      clockTime.textContent = new Date().toLocaleTimeString();
+    }
+  }
+
+  function applyTheme(theme) {
+    document.documentElement.dataset.theme = theme;
+    document.getElementById('themeDarkBtn').classList.toggle('active', theme === 'dark');
+    document.getElementById('themeLightBtn').classList.toggle('active', theme === 'light');
+    try { localStorage.setItem('sudoku_theme', theme); } catch (e) {}
+  }
+
+  // ---------- Daily challenge ----------
+  function mulberry32(seed) {
+    return function() {
+      seed |= 0; seed = (seed + 0x6D2B79F5) | 0;
+      let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function todayKey() {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+  function seedFromString(str) {
+    let h = 0;
+    for (let i = 0; i < str.length; i++) { h = (Math.imul(31, h) + str.charCodeAt(i)) | 0; }
+    return h;
+  }
+  function generateSeededPuzzle(seed, difficulty) {
+    const rng = mulberry32(seed);
+    function shuffleSeeded(arr) {
+      for (let i = arr.length - 1; i > 0; i--) {
+        const j = Math.floor(rng() * (i + 1));
+        [arr[i], arr[j]] = [arr[j], arr[i]];
+      }
+      return arr;
+    }
+    const g = Array.from({ length: N }, () => Array(N).fill(0));
+    const total = N * N;
+    function fill(pos) {
+      if (pos === total) return true;
+      const r = Math.floor(pos / N), c = pos % N;
+      const nums = shuffleSeeded(Array.from({ length: N }, (_, i) => i + 1));
+      for (const val of nums) {
+        if (isValidPlacement(g, r, c, val)) {
+          g[r][c] = val;
+          if (fill(pos + 1)) return true;
+          g[r][c] = 0;
+        }
+      }
+      return false;
+    }
+    fill(0);
+    const puzzle = g.map(row => row.slice());
+    const givensTarget = SIZE_CONFIG[N].difficulty[difficulty] || SIZE_CONFIG[N].difficulty.medium;
+    const cells = shuffleSeeded([...Array(total).keys()]);
+    let toRemove = total - givensTarget;
+    for (const idx of cells) {
+      if (toRemove <= 0) break;
+      const r = Math.floor(idx / N), c = idx % N;
+      if (puzzle[r][c] !== 0) { puzzle[r][c] = 0; toRemove--; }
+    }
+    return puzzle;
+  }
+  function getDailyState() {
+    try {
+      const s = JSON.parse(localStorage.getItem('sudoku_daily') || '{}');
+      if (!s.history) s.history = {};
+      return s;
+    } catch (e) { return { history: {} }; }
+  }
+  function setDailyState(state) {
+    try { localStorage.setItem('sudoku_daily', JSON.stringify(state)); } catch (e) {}
+  }
+  function dateKeyFor(d) {
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+  function last30Keys() {
+    const keys = [];
+    for (let i = 29; i >= 0; i--) {
+      keys.push(dateKeyFor(new Date(Date.now() - i * 86400000)));
+    }
+    return keys;
+  }
+  function renderDailyRecord() {
+    const state = getDailyState();
+    const container = document.getElementById('dailyRecord');
+    if (!container) return;
+    container.innerHTML = '';
+    const todayStr = todayKey();
+    last30Keys().forEach(key => {
+      const dot = document.createElement('div');
+      dot.className = 'day-dot' + (state.history[key] ? ' done' : '') + (key === todayStr ? ' today' : '');
+      dot.title = key + (state.history[key] ? ' ✓' : '');
+      container.appendChild(dot);
+    });
+  }
+  function updateDailyStreakDisplay() {
+    const state = getDailyState();
+    const streakEl = document.getElementById('dailyStreak');
+    if (streakEl) streakEl.textContent = state.streak ? tFormat('dailyStreak', { n: state.streak }) : '';
+    renderDailyRecord();
+  }
+  let isDailyMode = false;
+  function startDailyChallenge() {
+    const key = todayKey();
+    const state = getDailyState();
+    if (state.lastCompleted === key) {
+      logClear(t('dailyAlreadyDone'));
+      updateDailyStreakDisplay();
+      return;
+    }
+    isDailyMode = true;
+    const seed = seedFromString(key + '|' + N);
+    loadPuzzle(generateSeededPuzzle(seed, 'medium'));
+  }
+  function recordDailyCompletion() {
+    if (!isDailyMode) return;
+    const key = todayKey();
+    const state = getDailyState();
+    if (state.lastCompleted === key) return;
+    const yesterday = new Date(Date.now() - 86400000);
+    const yKey = dateKeyFor(yesterday);
+    state.streak = (state.lastCompleted === yKey) ? (state.streak || 0) + 1 : 1;
+    state.lastCompleted = key;
+    if (!state.history) state.history = {};
+    state.history[key] = true;
+    // keep only the last 30 days of history
+    const keep = new Set(last30Keys());
+    Object.keys(state.history).forEach(k => { if (!keep.has(k)) delete state.history[k]; });
+    setDailyState(state);
+    updateDailyStreakDisplay();
+    isDailyMode = false;
+  }
+
+  // ---------- Rating + confetti ----------
+  function showRating() {
+    const badge = document.getElementById('ratingBadge');
+    let key, cls;
+    if (backtracksCount === 0) { key = 'ratingExcellent'; cls = 'excellent'; }
+    else if (backtracksCount <= Math.max(3, N)) { key = 'ratingGood'; cls = 'good'; }
+    else { key = 'ratingSolved'; cls = ''; }
+    badge.className = 'rating-badge show ' + cls;
+    badge.textContent = t(key);
+    fireConfetti();
+    recordDailyCompletion();
+  }
+  function hideRating() {
+    document.getElementById('ratingBadge').classList.remove('show');
+  }
+
+  const confettiCanvas = document.getElementById('confettiCanvas');
+  const confettiCtx = confettiCanvas.getContext('2d');
+  function resizeConfettiCanvas() {
+    confettiCanvas.width = window.innerWidth;
+    confettiCanvas.height = window.innerHeight;
+  }
+  window.addEventListener('resize', resizeConfettiCanvas);
+  resizeConfettiCanvas();
+  function fireConfetti() {
+    const colors = ['#f0b429', '#6fd7b5', '#f0616b', '#8791a8', '#edf0f7'];
+    const particles = [];
+    const count = 140;
+    for (let i = 0; i < count; i++) {
+      particles.push({
+        x: confettiCanvas.width / 2,
+        y: confettiCanvas.height / 3,
+        vx: (Math.random() - 0.5) * 12,
+        vy: Math.random() * -12 - 4,
+        size: Math.random() * 6 + 4,
+        color: colors[Math.floor(Math.random() * colors.length)],
+        rot: Math.random() * Math.PI * 2,
+        vrot: (Math.random() - 0.5) * 0.3,
+        life: 0
+      });
+    }
+    let frame = 0;
+    function animate() {
+      frame++;
+      confettiCtx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+      let alive = false;
+      particles.forEach(p => {
+        p.vy += 0.35;
+        p.x += p.vx; p.y += p.vy; p.rot += p.vrot; p.life++;
+        if (p.y < confettiCanvas.height + 20) alive = true;
+        confettiCtx.save();
+        confettiCtx.translate(p.x, p.y);
+        confettiCtx.rotate(p.rot);
+        confettiCtx.fillStyle = p.color;
+        confettiCtx.globalAlpha = Math.max(0, 1 - p.life / 140);
+        confettiCtx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.6);
+        confettiCtx.restore();
+      });
+      if (alive && frame < 150) requestAnimationFrame(animate);
+      else confettiCtx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+    }
+    animate();
+  }
+
+  let N = 9;
+  let boxW = 3, boxH = 3;
+  let board, given, inputs;
+  let trace = [];
+  let traceIndex = 0;
+  let playing = false;
+  let playTimer = null;
+  let startTime = null;
+  let elapsedTimer = null;
+  let elapsedAccum = 0;
+  let depth = 0;
+  let editable = true;
+  let triesCount = 0;
+  let backtracksCount = 0;
+
+  // ---------- DOM refs ----------
+  const boardEl = document.getElementById('board');
+  const logBody = document.getElementById('logBody');
+  const logDot = document.getElementById('logDot');
+  const logDepthEl = document.getElementById('logDepth');
+  const statFilled = document.getElementById('statFilled');
+  const statTime = document.getElementById('statTime');
+  const statTries = document.getElementById('statTries');
+  const statBacktracks = document.getElementById('statBacktracks');
+  const progressFill = document.getElementById('progressFill');
+  const footerStatus = document.getElementById('footerStatus');
+  const footerAlgo = document.getElementById('footerAlgo');
+  const speedSlider = document.getElementById('speed');
+  const hintText = document.getElementById('hintText');
+
+  const animateBtn = document.getElementById('animateBtn');
+  const pauseBtn = document.getElementById('pauseBtn');
+  const stepBtn = document.getElementById('stepBtn');
+  const instantBtn = document.getElementById('instantBtn');
+  const newPuzzleBtn = document.getElementById('newPuzzleBtn');
+  const clearBtn = document.getElementById('clearBtn');
+  const resetBtn = document.getElementById('resetBtn');
+  const difficultySel = document.getElementById('difficulty');
+  const sizeToggle = document.getElementById('sizeToggle');
+
+  // ---------- Build grid DOM (dynamic size) ----------
+  function buildBoardDOM() {
+    boardEl.innerHTML = '';
+    boardEl.style.gridTemplateColumns = `repeat(${N}, 1fr)`;
+    boardEl.style.gridTemplateRows = `repeat(${N}, 1fr)`;
+    inputs = [];
+    for (let r = 0; r < N; r++) {
+      const row = [];
+      for (let c = 0; c < N; c++) {
+        const cell = document.createElement('div');
+        cell.className = 'cell';
+        cell.dataset.r = r;
+        cell.dataset.c = c;
+        if ((c + 1) % boxW === 0 && c !== N - 1) cell.classList.add('block-right');
+        if ((r + 1) % boxH === 0 && r !== N - 1) cell.classList.add('block-bottom');
+
+        const input = document.createElement('input');
+        input.maxLength = 1;
+        input.inputMode = 'numeric';
+        input.autocomplete = 'off';
+        input.dataset.r = r;
+        input.dataset.c = c;
+        input.addEventListener('focus', () => selectCell(r, c));
+        input.addEventListener('keydown', (e) => handleKey(e, r, c));
+        input.addEventListener('input', (e) => handleInput(e, r, c));
+        cell.appendChild(input);
+        boardEl.appendChild(cell);
+        row.push({ cellEl: cell, inputEl: input });
+      }
+      inputs.push(row);
+    }
+  }
+
+  function selectCell(r, c) {
+    document.querySelectorAll('.cell').forEach(el => el.classList.remove('selected', 'peer'));
+    for (let i = 0; i < N; i++) {
+      inputs[r][i].cellEl.classList.add('peer');
+      inputs[i][c].cellEl.classList.add('peer');
+    }
+    const br = Math.floor(r / boxH) * boxH, bc = Math.floor(c / boxW) * boxW;
+    for (let i = br; i < br + boxH; i++) for (let j = bc; j < bc + boxW; j++) inputs[i][j].cellEl.classList.add('peer');
+    inputs[r][c].cellEl.classList.add('selected');
+  }
+
+  function handleKey(e, r, c) {
+    const moves = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
+    if (moves[e.key]) {
+      e.preventDefault();
+      const [dr, dc] = moves[e.key];
+      const nr = Math.min(N - 1, Math.max(0, r + dr));
+      const nc = Math.min(N - 1, Math.max(0, c + dc));
+      inputs[nr][nc].inputEl.focus();
+      return;
+    }
+    if (e.key === 'Backspace' || e.key === 'Delete' || e.key === '0') {
+      board[r][c] = 0;
+      inputs[r][c].inputEl.value = '';
+      inputs[r][c].cellEl.classList.remove('conflict');
+    }
+  }
+
+  function handleInput(e, r, c) {
+    const maxDigit = N; // values 1..N
+    const re = new RegExp(`[^1-${maxDigit}]`, 'g');
+    let v = e.target.value.replace(re, '').slice(-1);
+    e.target.value = v;
+    board[r][c] = v ? parseInt(v, 10) : 0;
+    inputs[r][c].cellEl.classList.remove('conflict');
+    checkConflictsLive();
+  }
+
+  function checkConflictsLive() {
+    document.querySelectorAll('.cell').forEach(el => el.classList.remove('conflict'));
+    for (let r = 0; r < N; r++) {
+      for (let c = 0; c < N; c++) {
+        const val = board[r][c];
+        if (!val) continue;
+        if (!isValidPlacement(board, r, c, val)) {
+          inputs[r][c].cellEl.classList.add('conflict');
+        }
+      }
+    }
+  }
+
+  function isValidPlacement(g, r, c, val) {
+    for (let i = 0; i < N; i++) {
+      if (i !== c && g[r][i] === val) return false;
+      if (i !== r && g[i][c] === val) return false;
+    }
+    const br = Math.floor(r / boxH) * boxH, bc = Math.floor(c / boxW) * boxW;
+    for (let i = br; i < br + boxH; i++) {
+      for (let j = bc; j < bc + boxW; j++) {
+        if ((i !== r || j !== c) && g[i][j] === val) return false;
+      }
+    }
+    return true;
+  }
+
+  // ---------- Render ----------
+  function renderBoard() {
+    for (let r = 0; r < N; r++) {
+      for (let c = 0; c < N; c++) {
+        const val = board[r][c];
+        const { inputEl, cellEl } = inputs[r][c];
+        inputEl.value = val ? val : '';
+        cellEl.classList.toggle('given', given[r][c]);
+        inputEl.disabled = given[r][c] || !editable;
+      }
+    }
+    updateStatsIdle();
+  }
+
+  function setInputsEnabled(enabled) {
+    editable = enabled;
+    for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+      inputs[r][c].inputEl.disabled = enabled ? given[r][c] : true;
+    }
+  }
+
+  function updateStatsIdle() {
+    let filled = 0;
+    for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) if (board[r][c]) filled++;
+    statFilled.textContent = `${filled} / ${N * N}`;
+    progressFill.style.width = `${(filled / (N * N)) * 100}%`;
+  }
+
+  // ---------- Puzzle generation ----------
+  function shuffle(arr) {
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [arr[i], arr[j]] = [arr[j], arr[i]];
+    }
+    return arr;
+  }
+
+  function generateFullSolution() {
+    const g = Array.from({ length: N }, () => Array(N).fill(0));
+    const total = N * N;
+    function fill(pos) {
+      if (pos === total) return true;
+      const r = Math.floor(pos / N), c = pos % N;
+      const nums = shuffle(Array.from({ length: N }, (_, i) => i + 1));
+      for (const val of nums) {
+        if (isValidPlacement(g, r, c, val)) {
+          g[r][c] = val;
+          if (fill(pos + 1)) return true;
+          g[r][c] = 0;
+        }
+      }
+      return false;
+    }
+    fill(0);
+    return g;
+  }
+
+  function generatePuzzle(difficulty) {
+    const givensTarget = SIZE_CONFIG[N].difficulty[difficulty] || SIZE_CONFIG[N].difficulty.medium;
+    const solution = generateFullSolution();
+    const puzzle = solution.map(row => row.slice());
+    const total = N * N;
+    const cells = shuffle([...Array(total).keys()]);
+    let toRemove = total - givensTarget;
+    for (const idx of cells) {
+      if (toRemove <= 0) break;
+      const r = Math.floor(idx / N), c = idx % N;
+      if (puzzle[r][c] !== 0) {
+        puzzle[r][c] = 0;
+        toRemove--;
+      }
+    }
+    return puzzle;
+  }
+
+  function loadPuzzle(puzzleGrid) {
+    stopPlaybackHard();
+    hideRating();
+    board = puzzleGrid.map(row => row.slice());
+    given = board.map(row => row.map(v => v !== 0));
+    trace = [];
+    traceIndex = 0;
+    setInputsEnabled(true);
+    resetStats();
+    clearCellStates();
+    renderBoard();
+    logClear('New puzzle loaded. Ready to solve.');
+    animateBtn.disabled = false;
+    animateBtn.textContent = '▶ Animate solve';
+    instantBtn.disabled = false;
+    stepBtn.disabled = true;
+    pauseBtn.disabled = true;
+    setStatus('statusIdle');
+  }
+
+  // ---------- Backtracking with trace ----------
+  function solveWithTrace(startGrid) {
+    const g = startGrid.map(row => row.slice());
+    const t = [];
+    let d = 0;
+
+    function findEmpty() {
+      for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) if (g[r][c] === 0) return [r, c];
+      return null;
+    }
+
+    function backtrack() {
+      const empty = findEmpty();
+      if (!empty) {
+        t.push({ type: 'solved', depth: d });
+        return true;
+      }
+      const [r, c] = empty;
+      d++;
+      for (let val = 1; val <= N; val++) {
+        if (isValidPlacement(g, r, c, val)) {
+          g[r][c] = val;
+          t.push({ type: 'place', r, c, val, depth: d });
+          if (backtrack()) { return true; }
+          g[r][c] = 0;
+          t.push({ type: 'backtrack', r, c, depth: d });
+        }
+      }
+      d--;
+      return false;
+    }
+
+    const success = backtrack();
+    return { success, trace: t, solution: g };
+  }
+
+  // ---------- Trace log rendering ----------
+  function logClear(msg) {
+    logBody.innerHTML = '';
+    if (msg) logLine('info', msg);
+  }
+
+  function logLine(kind, text, d) {
+    const line = document.createElement('div');
+    line.className = 'log-line ' + kind;
+    const indent = d ? '  '.repeat(Math.min(d, 20)) : '';
+    line.textContent = indent + text;
+    logBody.appendChild(line);
+    logBody.scrollTop = logBody.scrollHeight;
+    while (logBody.childNodes.length > 400) {
+      logBody.removeChild(logBody.firstChild);
+    }
+  }
+
+  function describeEvent(ev) {
+    if (ev.type === 'place') return { kind: 'place', text: `r${ev.r + 1}c${ev.c + 1} → try ${ev.val}` };
+    if (ev.type === 'backtrack') return { kind: 'backtrack', text: `r${ev.r + 1}c${ev.c + 1} ✕ dead end, backtrack` };
+    if (ev.type === 'solved') return { kind: 'solved', text: '✓ solved — every constraint satisfied' };
+    return { kind: 'info', text: '' };
+  }
+
+  // ---------- Stats ----------
+  function resetStats() {
+    elapsedAccum = 0;
+    startTime = null;
+    clearInterval(elapsedTimer);
+    triesCount = 0;
+    backtracksCount = 0;
+    statTries.textContent = '0';
+    statBacktracks.textContent = '0';
+    statTime.textContent = '0.0s';
+    depth = 0;
+    logDepthEl.textContent = 'depth 0';
+  }
+
+  function clearCellStates() {
+    document.querySelectorAll('.cell').forEach(el => el.classList.remove('placed', 'trying', 'conflict', 'solved-flash'));
+  }
+
+  function tickElapsed() {
+    const now = performance.now();
+    const total = elapsedAccum + (startTime ? now - startTime : 0);
+    statTime.textContent = (total / 1000).toFixed(1) + 's';
+  }
+
+  // ---------- Playback engine ----------
+  function applyEvent(ev) {
+    if (ev.type === 'place') {
+      board[ev.r][ev.c] = ev.val;
+      inputs[ev.r][ev.c].inputEl.value = ev.val;
+      inputs[ev.r][ev.c].cellEl.classList.remove('conflict', 'placed');
+      inputs[ev.r][ev.c].cellEl.classList.add('trying');
+      triesCount++;
+      statTries.textContent = triesCount;
+      setTimeout(() => {
+        if (board[ev.r][ev.c] === ev.val) {
+          inputs[ev.r][ev.c].cellEl.classList.remove('trying');
+          inputs[ev.r][ev.c].cellEl.classList.add('placed');
+        }
+      }, Math.min(120, Math.max(20, 260 - speedSlider.value)));
+    } else if (ev.type === 'backtrack') {
+      board[ev.r][ev.c] = 0;
+      inputs[ev.r][ev.c].inputEl.value = '';
+      inputs[ev.r][ev.c].cellEl.classList.remove('placed', 'trying');
+      inputs[ev.r][ev.c].cellEl.classList.add('conflict');
+      backtracksCount++;
+      statBacktracks.textContent = backtracksCount;
+      setTimeout(() => {
+        inputs[ev.r][ev.c].cellEl.classList.remove('conflict');
+      }, Math.min(150, Math.max(30, 260 - speedSlider.value)));
+    } else if (ev.type === 'solved') {
+      document.querySelectorAll('.cell').forEach(el => {
+        el.classList.remove('trying', 'conflict');
+        el.classList.add('solved-flash', 'placed');
+      });
+      setStatus('statusSolved');
+      logDot.classList.remove('live');
+      stopPlayback(true);
+      showRating();
+    }
+    depth = ev.depth || depth;
+    logDepthEl.textContent = `depth ${depth}`;
+    const d = describeEvent(ev);
+    logLine(d.kind, d.text, ev.depth);
+    updateStatsIdle();
+  }
+
+  function playStep() {
+    if (traceIndex >= trace.length) { stopPlayback(true); return; }
+    const ev = trace[traceIndex++];
+    applyEvent(ev);
+    if (traceIndex >= trace.length) stopPlayback(true);
+  }
+
+  function startPlayback() {
+    if (!trace.length) {
+      const result = solveWithTrace(board);
+      trace = result.trace;
+      traceIndex = 0;
+      if (!result.success) {
+        logLine('backtrack', 'No solution exists for this board.');
+      }
+    }
+    playing = true;
+    startTime = performance.now();
+    clearInterval(elapsedTimer);
+    elapsedTimer = setInterval(tickElapsed, 100);
+    logDot.classList.add('live');
+    setStatus('statusSolving');
+    setInputsEnabled(false);
+    animateBtn.disabled = true;
+    pauseBtn.disabled = false;
+    stepBtn.disabled = false;
+    instantBtn.disabled = true;
+    newPuzzleBtn.disabled = true;
+
+    const delayFor = () => {
+      const v = parseInt(speedSlider.value, 10);
+      return Math.max(2, 210 - v);
+    };
+    const loop = () => {
+      if (!playing) return;
+      playStep();
+      if (playing && traceIndex < trace.length) {
+        playTimer = setTimeout(loop, delayFor());
+      }
+    };
+    loop();
+  }
+
+  function pausePlayback() {
+    playing = false;
+    clearTimeout(playTimer);
+    clearInterval(elapsedTimer);
+    elapsedAccum += startTime ? performance.now() - startTime : 0;
+    startTime = null;
+    setStatus('statusPaused');
+    pauseBtn.disabled = true;
+    animateBtn.disabled = false;
+    animateBtn.textContent = '▶ Resume';
+  }
+
+  function stopPlayback(finished) {
+    playing = false;
+    clearTimeout(playTimer);
+    clearInterval(elapsedTimer);
+    if (startTime) elapsedAccum += performance.now() - startTime;
+    startTime = null;
+    tickElapsed();
+    pauseBtn.disabled = true;
+    stepBtn.disabled = !trace.length || traceIndex >= trace.length;
+    animateBtn.disabled = !!finished;
+    animateBtn.textContent = '▶ Animate solve';
+    newPuzzleBtn.disabled = false;
+    instantBtn.disabled = !!finished;
+    if (!finished) setInputsEnabled(true);
+    if (finished) setStatus('statusSolved');
+  }
+
+  function stopPlaybackHard() {
+    playing = false;
+    clearTimeout(playTimer);
+    clearInterval(elapsedTimer);
+    logDot.classList.remove('live');
+  }
+
+  // ---------- Button wiring ----------
+  animateBtn.addEventListener('click', () => {
+    clearCellStates();
+    if (!trace.length) logClear('Starting recursive backtracking search…');
+    startPlayback();
+  });
+
+  pauseBtn.addEventListener('click', pausePlayback);
+
+  stepBtn.addEventListener('click', () => {
+    if (!trace.length) {
+      const result = solveWithTrace(board);
+      trace = result.trace;
+      traceIndex = 0;
+      setInputsEnabled(false);
+      clearCellStates();
+      logClear('Starting recursive backtracking search…');
+      animateBtn.disabled = false;
+      animateBtn.textContent = '▶ Animate solve';
+      instantBtn.disabled = true;
+      newPuzzleBtn.disabled = true;
+    }
+    playStep();
+    stepBtn.disabled = traceIndex >= trace.length;
+  });
+
+  instantBtn.addEventListener('click', () => {
+    const result = solveWithTrace(board);
+    board = result.solution;
+    trace = result.trace;
+    traceIndex = trace.length;
+    triesCount = trace.filter(e => e.type === 'place').length;
+    backtracksCount = trace.filter(e => e.type === 'backtrack').length;
+    statTries.textContent = triesCount;
+    statBacktracks.textContent = backtracksCount;
+    renderBoard();
+    document.querySelectorAll('.cell').forEach(el => {
+      el.classList.remove('trying', 'conflict');
+      el.classList.add('placed');
+    });
+    logClear(result.success ? `Solved instantly — ${triesCount} placements, ${backtracksCount} backtracks.` : 'No solution exists for this board.');
+    setStatus(result.success ? 'statusSolved' : 'statusUnsolvable');
+    setInputsEnabled(false);
+    animateBtn.disabled = true;
+    instantBtn.disabled = true;
+    pauseBtn.disabled = true;
+    stepBtn.disabled = true;
+    newPuzzleBtn.disabled = false;
+    if (result.success) showRating();
+  });
+
+  newPuzzleBtn.addEventListener('click', () => {
+    isDailyMode = false;
+    loadPuzzle(generatePuzzle(difficultySel.value));
+  });
+
+  document.getElementById('dailyBtn').addEventListener('click', startDailyChallenge);
+
+  clearBtn.addEventListener('click', () => {
+    stopPlaybackHard();
+    board = Array.from({ length: N }, () => Array(N).fill(0));
+    given = Array.from({ length: N }, () => Array(N).fill(false));
+    trace = []; traceIndex = 0;
+    setInputsEnabled(true);
+    resetStats();
+    clearCellStates();
+    renderBoard();
+    logClear('Board cleared. Enter your own puzzle, or generate one.');
+    animateBtn.disabled = false;
+    instantBtn.disabled = false;
+    animateBtn.textContent = '▶ Animate solve';
+    stepBtn.disabled = true;
+    pauseBtn.disabled = true;
+    setStatus('statusIdle');
+  });
+
+  resetBtn.addEventListener('click', () => {
+    stopPlaybackHard();
+    for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) if (!given[r][c]) board[r][c] = 0;
+    trace = []; traceIndex = 0;
+    setInputsEnabled(true);
+    resetStats();
+    clearCellStates();
+    renderBoard();
+    logClear('Reset to original clues.');
+    animateBtn.disabled = false;
+    instantBtn.disabled = false;
+    animateBtn.textContent = '▶ Animate solve';
+    stepBtn.disabled = true;
+    pauseBtn.disabled = true;
+    setStatus('statusIdle');
+  });
+
+  sizeToggle.addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-size]');
+    if (!btn) return;
+    const newSize = parseInt(btn.dataset.size, 10);
+    if (newSize === N) return;
+    sizeToggle.querySelectorAll('button').forEach(b => b.classList.toggle('active', b === btn));
+    N = newSize;
+    boxW = SIZE_CONFIG[N].boxW;
+    boxH = SIZE_CONFIG[N].boxH;
+    isDailyMode = false;
+    footerAlgo.textContent = tFormat('algoTemplate', { w: boxW, h: boxH });
+    hintText.textContent = tFormat('hintTemplate', { n: N });
+    buildBoardDOM();
+    loadPuzzle(generatePuzzle(difficultySel.value));
+  });
+
+  // ---------- Settings modal wiring ----------
+  const settingsOverlay = document.getElementById('settingsOverlay');
+  document.getElementById('settingsBtn').addEventListener('click', () => {
+    populateSettingsControls();
+    settingsOverlay.classList.add('open');
+  });
+  document.getElementById('settingsCloseBtn').addEventListener('click', () => {
+    settingsOverlay.classList.remove('open');
+  });
+  settingsOverlay.addEventListener('click', (e) => {
+    if (e.target === settingsOverlay) settingsOverlay.classList.remove('open');
+  });
+  document.getElementById('languageSel').addEventListener('change', (e) => {
+    currentLang = e.target.value;
+    try { localStorage.setItem('sudoku_lang', currentLang); } catch (err) {}
+    applyI18n();
+  });
+  document.getElementById('countrySel').addEventListener('change', (e) => {
+    currentTZ = e.target.value;
+    try { localStorage.setItem('sudoku_tz', currentTZ); } catch (err) {}
+    updateClock();
+  });
+  document.getElementById('themeDarkBtn').addEventListener('click', () => applyTheme('dark'));
+  document.getElementById('themeLightBtn').addEventListener('click', () => applyTheme('light'));
+
+  // ---------- Init ----------
+  try {
+    const savedLang = localStorage.getItem('sudoku_lang');
+    if (savedLang && I18N[savedLang]) currentLang = savedLang;
+    const savedTZ = localStorage.getItem('sudoku_tz');
+    if (savedTZ) currentTZ = savedTZ;
+    const savedTheme = localStorage.getItem('sudoku_theme');
+    applyTheme(savedTheme === 'light' ? 'light' : 'dark');
+  } catch (e) { applyTheme('dark'); }
+  buildBoardDOM();
+  loadPuzzle(generatePuzzle('medium'));
+  applyI18n();
+  updateClock();
+  setInterval(updateClock, 1000);
+})();
+</script>
+</body>
+</html>
